@@ -2,7 +2,14 @@
 
 Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.md#releases).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-28
+
+Christmas snow on your windows and your taskbar, to push, roll into balls and throw; a costume for
+every day of the year; and a Nib who remembers you and talks in a speech bubble of his own.
+
+**Download** `Nib-v1.3.0-windows-x64.zip` below, extract it over the old folder (or anywhere), and
+run `Nib.exe`. On 1.1.0 or later, pick **Update and restart** on the wheel and he fetches it
+himself. Running from source? Pick it there too, or `git pull`.
 
 ### Added
 
@@ -13,12 +20,12 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
   Everything that keeps the guard safe is unchanged. Start it with **Guard (dark screen)** in the
   tray, **Dark guard** on the wheel or **Ctrl+Alt+Shift+G** (`guard_dark_hotkey`), or make it the
   default with `guard_look` on Settings → Guard. See
-  [The screen guard](docs/USING-HIM.md#the-screen-guard).
+  [The screen guard](https://github.com/IbramDawwaGmbH/the-nib/blob/main/docs/USING-HIM.md#the-screen-guard).
 - **A costume for every day of the year.** 366 of them, February the 29th included, and every
   one moves: he puts the date's on by himself, ahead of the season's, and wears the same one on
   that date every year. Yours still wins. **Costume → Calendar** in the tray has them all, a
   submenu per month; the wardrobe shows today's. A new setting, `daily_costumes` (World tab), turns
-  it off. See [The costume of the day](docs/ART.md#the-costume-of-the-day).
+  it off. See [The costume of the day](https://github.com/IbramDawwaGmbH/the-nib/blob/main/docs/ART.md#the-costume-of-the-day).
 - **He has a name**, and you can change it: `name`, first on Settings → Personality. It is what
   the tray tooltip, his toasts and his lines call him, and a rename applies on Apply with no
   restart. Window titles still say Nib — that's the app.
@@ -33,7 +40,7 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
   new `memory.json` next to `config.json`. **Settings → About him** shows it in plain words, and
   **Forget everything…** there deletes it. Two new settings on the Personality tab:
   `memory_enabled`, and `memory_routine_enabled` for the hourly tally of when you usually arrive.
-  [Privacy](docs/PRIVACY.md) lists every key in the file.
+  [Privacy](https://github.com/IbramDawwaGmbH/the-nib/blob/main/docs/PRIVACY.md) lists every key in the file.
 - **He acts on what he remembers.** A party — the task-finished celebration, hat and cheer — on
   the 7th, 30th, 100th and 365th day he has seen you, and on your third finished focus session of
   a day; each once, and a restart does not repeat it. After a heavy day his overnight
@@ -102,7 +109,7 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
   sideways swipe of the pointer through a pile knocks it off, an upward flick throws it in the
   air, and it lands on other piles, the taskbar or him. A window you move, maximise or close drops
   its pile (a resize drops only the cut-off end), and windows, menus and tooltips in front hide
-  what is behind them. See [Christmas snow](docs/USING-HIM.md#christmas-snow).
+  what is behind them. See [Christmas snow](https://github.com/IbramDawwaGmbH/the-nib/blob/main/docs/USING-HIM.md#christmas-snow).
 - **Push the snow and roll it into balls.** Move the pointer slowly along a pile, no button needed,
   and the snow heaps up ahead of it and rolls into a ball, which grows to about 56 px as it takes
   the pile in. Balls roll on when you let go, push each other, lie where they stop (up to six to a
@@ -155,7 +162,7 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
   sliding over or flipping its tail to stay on screen. It stays up longer for a longer line, so
   there is time to read it. Clicking it still counts as noticing him; it never takes the focus,
   and it goes away for the guard, a fullscreen app, a snooze, ghost mode, a drag, and when he
-  hides. See [He says things, rarely](docs/USING-HIM.md#he-says-things-rarely).
+  hides. See [He says things, rarely](https://github.com/IbramDawwaGmbH/the-nib/blob/main/docs/USING-HIM.md#he-says-things-rarely).
 - **His mouth moves while he talks**: a new `talk` animation (45 states, 181 frames), played over
   plain standing-about only, so it never cuts a walk, a nap, a pet or a tantrum short.
 - **A soft voice.** With sound on, a quiet blip every few letters while a line types — not on
