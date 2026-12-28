@@ -1,6 +1,6 @@
 """Nib and the snow: hit by it, playing in it, standing on it (plan 1.5, WP5).
 
-Three parts. The model's side (``snow.SnowField``): the dent his feet press into a pile, the puff he
+Three parts. The model's side (``snow.SnowField``): the pile he stands on (left whole, behind him), the puff he
 kicks up, how full a pile is. His side (``behavior.Behavior``, Qt-free): a jump and the snowcap for
 a minute when snow lands on him, a hop or a dance when you brush snow near him, a shiver now and
 then on a snowy window - and none of it when he is asleep, paused, held, hidden or focusing, or
@@ -60,25 +60,17 @@ def ledger_ok(f):
     return abs(lhs - f.ledger["grown"]) <= 1e-6 * max(1.0, f.ledger["grown"])
 
 
-print("--- the dent under his feet ---")
+print("--- the snow under his feet ---")
 f = field()
 cap = f.add_cap(101, WIN, 0.0, fill=1.0)
 SPAN = (600.0, 640.0)
-under = [i for i in range(cap.n) if SPAN[0] <= cap.column_center(i) < SPAN[1]]
-rim = [under[0] - 1, under[-1] + 1]
-before = list(cap.heights)
-v = cap.version
-changed = f.set_dent(101, SPAN)
-check("standing on a pile presses the snow under his feet down to DENT_PX",
-      changed == {101} and all(cap.heights[i] <= S.DENT_PX + 1e-9 for i in under),
-      str([round(cap.heights[i], 1) for i in under]))
-check("...pushing it out into a rim either side", all(cap.heights[i] > before[i] for i in rim))
-check("...and bumps the version, for the view to re-render", cap.version == v + 1)
-check("...with every bit of snow accounted for", ledger_ok(f))
-check("the same feet again: nothing changes (it is called every tick)",
-      f.set_dent(101, SPAN) == set() and cap.version == v + 1)
-check("a pile he is not on is left alone",
-      f.set_dent(101, SPAN) == set() and 202 not in f.caps)
+before, v = list(cap.heights), cap.version
+f.set_dent(101, SPAN)
+check("standing on a pile leaves its snow whole: no bare gap under him",
+      cap.heights == before and cap.version == v)
+check("...and notes where his feet are", cap.dent == SPAN)
+f.set_dent(0, None)
+check("he leaves nothing behind", cap.heights == before and cap.version == v and cap.dent is None)
 
 f = field()
 cap = f.add_cap(101, WIN, 0.0)
@@ -87,16 +79,9 @@ t = 0.0
 while t < 40 * 60_000:
     t += 2000.0
     f.grow(t)
-check("growth never fills the dent while he stands there",
-      all(cap.heights[i] <= S.DENT_PX + 1e-9 for i in under)
-      and cap.heights[under[0] - 10] >= cap.target[under[0] - 10] - 1e-9)
-f.set_dent(0, None)
-while t < 70 * 60_000:
-    t += 2000.0
-    f.grow(t)
-check("once he has gone, it grows back", all(cap.heights[i] >= cap.target[i] - 1e-9
-                                              for i in under))
-check("...and the ledger still balances", ledger_ok(f))
+check("snow grows under him as anywhere else",
+      all(h >= g - 1e-9 for h, g in zip(cap.heights, cap.target)))
+check("...and the ledger balances", ledger_ok(f))
 
 f = field()
 f.sync([(101, WIN, False, False)], 0.0)
@@ -105,10 +90,10 @@ f.ledger["grown"] += f.caps[101].mass
 f.set_dent(101, SPAN)
 moved = (WIN[0] + 50, WIN[1] + 30, WIN[2] + 50, WIN[3] + 30)
 f.sync([(101, moved, False, False)], 1000.0)
-check("a window that moves takes no dent with it", f.caps[101].dent is None)
+check("a window that moves forgets where he stood", f.caps[101].dent is None)
 new_span = (SPAN[0] + 50, SPAN[1] + 50)
-check("...and the next tick presses the new pile (once it has snow)",
-      f.set_dent(101, new_span) == set() and f.caps[101].dent == new_span)
+f.set_dent(101, new_span)
+check("...until the next tick says", f.caps[101].dent == new_span)
 
 print("\n--- how full a pile is ---")
 f = field()

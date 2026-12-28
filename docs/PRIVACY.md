@@ -32,19 +32,23 @@ Worth being explicit, since he watches a few things in order to feel alive:
   Christmas snow reads the same rectangles of every window you can see, every 2 seconds while it
   shows and nothing changes (twice a second while something does), to put a pile on each and hide
   what other windows cover; in between it looks only at which window is in front and its
-  rectangle, and at the pointer. It also asks Windows whether the machine is on battery. It reads
-  no window titles and no contents, and keeps nothing: like perching, it is rectangles and class
-  names only. Its windows are excluded from screen capture, and they never take a click, except
-  during **Play in the snow**: for those 30 seconds, started from his wheel, your clicks go to the
-  snow instead of your windows, and where you press and let go is used to scoop and throw a
-  snowball and then forgotten.
+  rectangle, at the taskbars' rectangles, and at the pointer. While there is snow on a taskbar,
+  Windows also tells him *that* another program's window came to the front, so he can lift that snow
+  back above it; nothing about that window is taken from the message, passed on or kept. Near a pile
+  the pointer's position is read about 60 times a second, to see a swipe or a push, and forgotten
+  within a moment. It also asks Windows whether the machine is on battery. It reads no window titles
+  and no contents, and keeps nothing: like perching, it is rectangles and class names only. Its
+  windows, the falling flakes' included, are excluded from screen capture, and they never take a
+  click, except during **Play in the snow**: for those 30 seconds, started from his wheel, your
+  clicks go to the snow instead of your windows, and where you move, press and let go is used to
+  push, roll and throw the snow and then forgotten.
 - **He never moves your windows, with one named exception.** Not nudged, not resized, no title
   ever read — except that dropping him on a window pins that one window on top, a single
   `SetWindowPos` call scoped to never move it, resize it, or steal its focus, and reverted the
   moment the perch ends. The test suite greps for every Win32 call that could touch a window and
   checks each function that looks at one is read-only, then separately checks the pin itself is
-  the *only* place anything like it appears in the codebase, so the one exception cannot quietly
-  widen into more than it says it is.
+  the *only* place in `win_integration.py` that moves or restacks a window, so the one
+  exception cannot quietly widen into more than it says it is.
 - **The screen guard's fog is never stored.** Each monitor is grabbed, shrunk straight away to at
   most 48 pixels wide — far too small to hold readable text — and the full-size grab is discarded
   on the spot. Nothing is written to disk or logged, and in a blackout no grabs happen at all. The

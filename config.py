@@ -112,6 +112,11 @@ DEFAULTS: dict[str, Any] = {
     #: "christmas" is 1 December to 6 January wherever you are, "winter" follows the season (and
     #: southern_seasons), "always" is every day, "off" never. Part of world_enabled.
     "snow": "christmas",
+    #: Snowflakes drifting down over the whole screen while there is snow - see snow_flakes.py.
+    #: "off", "light" or "full". Off by default because it is not free: Windows itself, not Nib,
+    #: spends 12-14 % of one core on "light" and about 27 % on "full" while they fall (measured
+    #: on two 143 Hz monitors). Never on battery, whatever this says.
+    "snow_flakes": "off",
     #: exe name -> animation state, merged over the built-in personas. Yours wins on a clash.
     "persona_apps": {},
     # Playing with what is around him: ducking behind the taskbar to peek, and heaving at the
@@ -312,6 +317,8 @@ _VALID_GUARD_LOOKS = ("fog", "dark")
 _VALID_CHATTER = ("off", "rare", "normal")
 #: See world.snow_active, which is where the dates live.
 _VALID_SNOW = ("off", "christmas", "winter", "always")
+#: See LEVELS in snow_flakes.py, which is where the number of flakes lives.
+_VALID_SNOW_FLAKES = ("off", "light", "full")
 _NULLABLE = ("last_x", "last_monitor")
 
 #: Free-form text settings, stored verbatim. ``workday_end`` is parsed (and rejected) by
@@ -392,6 +399,9 @@ def _coerce(key: str, value: Any) -> Any:
     if key == "snow":
         text = str(value).lower().strip()
         return text if text in _VALID_SNOW else default
+    if key == "snow_flakes":
+        text = str(value).lower().strip()
+        return text if text in _VALID_SNOW_FLAKES else default
     if key == "guard_pin_hash":
         # Never "None" or a number turned into text: a hash that looks set but is not would leave
         # the PIN path unusable while still counting as "a way back in".

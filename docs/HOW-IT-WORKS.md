@@ -119,13 +119,14 @@ native event filter: a Python call for every Windows message the app pumps.
 
 The obvious way to draw snow on every window is one transparent window over each monitor. It is
 also the expensive way: flushing a full-monitor layered window costs 4-9 ms, and a visible
-full-screen layered window can cost a game its direct path to the display. So the snow is two
-kinds of small window instead (`snow_overlay.py`; the model, `snow.py`, never touches Qt):
+full-screen layered window can cost a game its direct path to the display. So the piles
+and balls are two kinds of window instead (`snow_overlay.py`; the model, `snow.py`, never touches Qt):
 
 - **Strips**: one small window per visible pile, sized to the pile's full extent so a growing
-  pile never resizes it. Each paints one pre-rendered picture of its pile, clipped to what the
-  windows in front leave showing. A strip repaints only when its pile changes shape, and moves
-  only when its window does: at rest it costs nothing at all.
+  pile never resizes it. Each paints one pre-rendered picture of its pile and the balls lying on
+  it, clipped to what the windows in front leave showing. A strip repaints only when its pile
+  changes shape or a ball on it moves, and moves only when its window does: at rest, balls and
+  all, it paints nothing.
 - **A flight layer** per monitor, created only when snow is knocked into the air there, repainted
   at 30 FPS in small dirty boxes rather than whole, and destroyed about 2 seconds after the last
   lump lands. **Play in the snow** borrows one per monitor as its input surface for 30 seconds,
@@ -138,14 +139,47 @@ and *not* topmost: a non-topmost tool window lands at the top of the ordinary wi
 one you are using and below everything always-on-top, so the snow is under Nib, his bubble and
 the taskbar by construction and nothing of his ever needs re-raising.
 
+**Pushing** has to follow the pointer, and redrawing a whole pile is too slow for that (3 ms for a
+700 px pile, 10 ms for one as wide as a 2560 px screen). So a pile is drawn in fixed 64 px tiles,
+each depending only on the snow near it, and a push redraws just the tiles it touched: about
+1.5 ms, and pixel for pixel what a full redraw would give. A ball is a small cached picture whose
+grain turns with it while its light stays at the top left. The pointer is only ever read, so
+outside play mode the cursor cannot become a hand.
+
+**The taskbar's snow** is a strip like the others, ending exactly at the taskbar's top edge. It has
+to stay above maximised windows, or a desktop full of them would show no snow, and each one you
+click comes up over it. So while that strip shows, Windows tells Nib when the front window changes
+(`SetWinEventHook`, with nothing loaded into any other program) and the strip goes straight back
+up, instead of a timer asking all day.
+
+**The falling flakes** (`snow_flakes.py`, off by default) are the one full-monitor window that
+stays. Drawing them with Qt took 45 % of a core over two monitors, so nothing is drawn: each flake
+is a tiny picture with an animation handed to Windows once, through DirectComposition, and Windows
+moves them. Nib's own process then does nothing for them, but Windows does: `dwm.exe` took 12-14 %
+of a core more on `"light"` and 27 % on `"full"`, on two 143 Hz monitors, because it composes every
+frame instead of resting. That is why they are off by default, and why the whole layer is
+destroyed, not just hidden, whenever they should not fall.
+
 What the snow sits on comes from one pass over the window stack (`list_window_stack`: rectangles
 and class names, never titles), **twice a second** while anything is changing. At rest it backs
 off to one full pass every 2 seconds, with a glance of a few microseconds at the front window and
-the pointer in between that snaps it back the moment anything moves. The pointer is only sampled
-at 60 Hz while it is near a pile, and every timer stops while the snow is not showing. Measured on
-a desktop of about 380 windows, the snow at rest costs **0.14 % of one core** with the pointer
-still (0.40 % with it moving), against 0.002 % with no snow: more than nothing, and accepted as
-its budget.
+the pointer in between that snaps it back the moment anything moves. The taskbars' rectangles are
+read along with them. The pointer is only sampled at 60 Hz while it is near a pile, the animation
+runs only while snow is in the air, being pushed or rolling, and every timer stops while the snow
+is not showing.
+
+What it costs, flakes off, in % of one core on two 2560x1440 monitors:
+
+| | CPU |
+| --- | --- |
+| At rest | **0.18-0.35 %** a run |
+| Pointer moving near the snow | about 4 % |
+| A fast swipe, snow in the air | about 8 % |
+| Pushing a ball | about 18 % (30 frames a second, 3.5 ms each, 9.5 ms at worst) |
+
+The budget for snow at rest is 0.14 %, measured when it was first built, and this is over it. So
+was the version before rolling snow when measured again on the same desktop (0.17-0.28 %); the
+taskbar's snow adds about 0.014 points of its own.
 
 ---
 
@@ -156,7 +190,7 @@ the-nib/
   main.py               entry point, timers, wiring, tray/window/bubble glue
   behavior.py           state machine: wander, gait, antics, annoyance, sleep (Qt-free)
   world.py              clock, calendar, season and CPU load (Qt-free, no network or files)
-  snow.py               the Christmas snow: piles, icicles, brushing, snowballs (Qt-free)
+  snow.py               the Christmas snow: piles, icicles, brushing, pushing, balls, snowmen (Qt-free)
   mood.py               how the day went - one number, kept across a restart (Qt-free)
   needs.py              energy, affection and boredom - leans on what he does, two moments (Qt-free)
   memory.py             what he remembers: counts, a 7-day window, tastes, memory.json (Qt-free)
@@ -169,6 +203,7 @@ the-nib/
   billboard.py          the snippet billboard he holds up when you grab the clipboard
   focus_timer.py        the floating countdown/progress readout shown during a focus session
   snow_overlay.py       draws the snow: a strip per pile, a flight layer, play mode
+  snow_flakes.py        the falling flakes, animated by Windows itself (no Qt)
   tray.py               tray icon and menu
   settings.py           the settings window, built from the config schema
   sound.py              plays the generated blips; silent about every possible failure

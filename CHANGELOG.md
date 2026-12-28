@@ -97,22 +97,41 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
 
 - **Christmas snow on your windows**, from 1 December to 6 January. Soft, rounded piles grow on
   the top edges of your windows, curl over the corners and grow icicles; nothing falls across the
-  screen. A new pile shows within seconds (6 px after about 30) and is full after about
+  screen unless you turn the flakes on (below). A new pile shows within seconds (6 px after about 30) and is full after about
   3 minutes of showing; its icicles start after about a minute and a half and are done by 3. A fast
   sideways swipe of the pointer through a pile knocks it off, an upward flick throws it in the
   air, and it lands on other piles, the taskbar or him. A window you move, maximise or close drops
   its pile (a resize drops only the cut-off end), and windows, menus and tooltips in front hide
   what is behind them. See [Christmas snow](docs/USING-HIM.md#christmas-snow).
+- **Push the snow and roll it into balls.** Move the pointer slowly along a pile, no button needed,
+  and the snow heaps up ahead of it and rolls into a ball, which grows to about 56 px as it takes
+  the pile in. Balls roll on when you let go, push each other, lie where they stop (up to six to a
+  pile) and tip off the end of the window, to land on a pile below or burst. Crossing a pile on the
+  way to a button never pushes it. The snow itself is calmer: matt, finely grained, with wide soft
+  mounds and few sparkles.
+- **Snow along the taskbar**, so a desktop of maximised windows has some too: a low drift, about
+  12 px, on every monitor whose taskbar is at the bottom. It hides with a taskbar that hides itself
+  and behind a fullscreen app.
+- **Snowmen.** In play mode, set one ball gently on another. Nib waves at it; it melts after an hour,
+  or loses its head to a snowball.
+- **He joins in.** A ball rolled into his feet startles him, and he kicks it back. Two or three times
+  an hour, standing on snow, he rolls a small one himself; those melt after 20 minutes unless you
+  push them or build on them.
+- **Falling flakes**, off by default: a new setting, `snow_flakes` (World tab: `"off"`, `"light"` or
+  `"full"`). Windows moves them, so they cost Nib nothing, but they cost Windows 12-14 % of a
+  processor core on `"light"` and 27 % on `"full"` (two 143 Hz monitors). Never on battery, over a
+  fullscreen app, or while he is snoozed, paused, focusing, guarding or a ghost.
 - **Play in the snow**, on his tool wheel while there is snow: for about 30 seconds your clicks go
   to the snow. Press on a pile to scoop a snowball, drag, and let go to throw it; hit him and he
-  startles, then has a game of football. A right-click, the time running out, or anything that
+  startles, then has a game of football. The pointer is a hand there, and a press on a ball rolls it
+  or picks it up. A right-click, the time running out, or anything that
   hides or freezes the snow ends it, and the windows that took the clicks are destroyed with it.
 - **He notices the snow.** Snow you knock or throw onto him makes him jump, and he wears the
   snowcap for a minute after (not over a costume you picked); brush snow off a window next to him
   and now and then he hops or dances in it, kicking a puff of snow up; dropped on a snowy window
-  he presses a dent into the pile with his feet and shivers now and then. None of it while he is
-  asleep, paused, in your hand, focusing or hidden, and no random number is drawn until snow has
-  reached him, so his other rates are unchanged.
+  he stands in front of the pile, which stays whole, and shivers now and then. None of it while he
+  is asleep, paused, in your hand, focusing or hidden, and no random number is drawn until there is
+  snow on him, beside him or under his feet, so his other rates are unchanged.
 - The snow keeps out of the way: it never takes a click outside play mode, sits under him, his
   bubble and his wheel, stays out of screenshots and screen shares, and goes away while he is
   snoozed, while a guard is up and behind a fullscreen app; focusing, pausing him or ghost mode
@@ -123,11 +142,13 @@ Every release, newest first. Versions follow [semantic versioning](CONTRIBUTING.
   snow brings a one-time toast saying so (a new hidden latch, `snow_hint_seen`).
 - What the snow costs: it reads the desktop as window rectangles and class names, as for
   perching, never titles or contents. At rest it walks the window stack every 2 s, with a
-  few-microsecond glance at the front window and the pointer in between that snaps it back to
-  twice a second the moment anything moves: 0.14 % of one core on a desktop of about 380
-  windows, against 0.002 % with no snow. Nothing animates unless snow is in the air. New suites:
-  `smoke_snow`, `smoke_snow_stack`, `smoke_snow_overlay`, `smoke_snow_nib` and `smoke_snow_play`,
-  and the rate measurement `snow_rate`.
+  few-microsecond glance at the front window, the taskbars and the pointer in between that snaps it
+  back to twice a second the moment anything moves. While a taskbar has snow, Windows also tells him
+  that the front window changed, and nothing about it. At rest it takes 0.18-0.35 % of one core on
+  two 2560x1440 monitors; pushing a ball takes about 18 % while you do it. Nothing animates unless
+  snow is in the air, being pushed or rolling. New suites: `smoke_snow`, `smoke_snow_stack`,
+  `smoke_snow_overlay`, `smoke_snow_nib`, `smoke_snow_play`, `smoke_snow_roll`,
+  `smoke_snow_roll_overlay`, `smoke_snow_nib_roll` and `smoke_snow_ground`, and the rate measurement `snow_rate`.
 - **His lines have a speech bubble of their own.** Drawn in his pixel art — hard edges, his dark
   outline, a light fill, stepped corners, at his own scale — with a tail pointing at his head. It
   pops in, the words type out letter by letter in a readable font, and it follows him as he walks,

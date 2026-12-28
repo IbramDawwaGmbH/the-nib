@@ -2,14 +2,19 @@
 
 Snow lives in *caps* on the top edges of windows. A cap is a height map - one height per narrow
 column, in physical px - with an overhang past each side of the window, a few icicles hanging from
-the overhangs, and a lip that droops a few px into the window. Caps grow slowly and silently; there
-is no snowfall and nothing is ever drawn falling unless you put it in the air:
+the overhangs, and a lip that droops a few px into the window. Caps grow slowly and silently, and
+nothing here is in the air unless you, or a window that moved, put it there (the optional falling
+flakes are :mod:`snow_flakes`' alone: they never land and add nothing to a cap):
 
 *   **Brush**: a fast sideways pass of the pointer through a pile knocks off the snow above the
     pointer's line, as chunks that fly off sideways and fall down the front of the window.
 *   **Flick**: a fast upward pass through a pile throws the snow it went through into the air with
     the pointer's velocity (clamped); it comes back down on whatever is underneath.
-*   A slow pointer - someone heading for a button - never touches anything.
+*   **Push**: slow, sideways travel inside a pile ploughs it: the snow is heaped up ahead of the
+    pointer and a thin rest stays behind. A short push gathers enough for a ball (:class:`Ball`),
+    which rolls along ahead of the pointer and grows by the snow it takes in.
+*   Someone heading for a button crosses a pile without touching it: a push only begins after
+    ``PUSH_START_PX`` of mostly sideways travel inside the snow, or half of that on a ball.
 
 Airborne chunks fall under gravity and land on a cap (adding to it), on the floor (the work area's
 bottom, where they are gone), or on Nib, whose rectangle the view hands in.
@@ -55,10 +60,27 @@ fall and a resized one's cut-off span, fills each cap's ``covered`` spans and ``
 the windows in front, and names the monitors something covers whole. :func:`clip` turns a cap's
 extent and occluders into the rectangles the view may draw.
 
-Nib's side (WP5): :meth:`SnowField.set_dent` presses the pile he stands on, :meth:`SnowField.puff`
+Nib's side (WP5): :meth:`SnowField.set_dent` notes the pile he stands on, :meth:`SnowField.puff`
 kicks a little snow up from his feet when he plays, and :meth:`SnowField.fullness` says whether
 the window under him is snowy. Painting is :mod:`snow_overlay`'s; the growth and icicle rates are
 measured by ``tests/snow_rate.py``.
+
+Balls (``plans/SNOW-ROLLING-PLAN.md`` R1) lie in :attr:`SnowField.balls`, each on one pile. A free
+one rolls on until friction stops it, balls push each other, and one that passes the end of its
+window tips off into the air as a :class:`Chunk` of kind ``"ball"``; it lands on a lower pile as a
+ball again if there is room, or bursts into lumps. ``Changes.balls_moved`` names the piles whose
+balls moved, and :attr:`SnowField.rolling` says whether any still is: like airborne snow, a moving
+ball needs the animation timer, and a resting one needs nothing.
+
+The ground (R3): the pile along the top of a taskbar is a cap like any other, under a negative key
+(:func:`ground_key`: ``-(monitor index + 1)``, so it never meets a window's handle), low, level to
+both ends of its screen and in front of every ordinary window. :meth:`SnowField.set_ground` says
+where the taskbars are; :meth:`SnowField.sync` leaves these caps alone but for what covers them.
+
+Nib and the balls (R4): one that rolls against his feet stops there and is reported once as a
+:class:`Landing` (``where`` ``"nib"``, ``mode`` ``"roll"``); :meth:`SnowField.kick` sends it away
+and :meth:`SnowField.nib_push` starts a small one of his own. A ball set down gently on another in play
+mode makes a :class:`Snowman`, which lasts an hour unless something knocks it over.
 
 Play mode (WP6): :meth:`SnowField.scoop` packs a snowball from the pile under a press,
 :meth:`SnowField.carry` moves it with the pointer and :meth:`SnowField.throw` lets it fly at the
@@ -220,11 +242,6 @@ MASS_EXIT_CAPS = 3
 
 # --- Nib (WP5) ---------------------------------------------------------------------------------
 
-#: Standing on a pile, Nib presses the snow under his feet down to this (96-DPI px); what he
-#: pressed out goes to a rim either side of his feet, ``DENT_RIM_COLS`` columns wide.
-DENT_PX = 4.0
-DENT_RIM_COLS = 3
-
 #: The puff of snow he kicks up when he plays in it: a few small lumps thrown up from his feet.
 #: New snow (booked as grown), and it never lands on him.
 PUFF_CHUNKS = 5
@@ -252,7 +269,195 @@ THROW_WINDOW_MS = 80
 SNOWBALL_MAX_PX_S = 1800.0
 SNOWBALL_DRAG = 0.15
 
+# --- pushing and rolling (plans/SNOW-ROLLING-PLAN.md, R1) ---------------------------------------
+
+#: A push begins only after this much sideways travel inside the snow, drifting up or down by no
+#: more than ``PUSH_DRIFT_PX`` and within ``PUSH_ARM_MS``. People cross a window's top edge all day
+#: to reach tabs and the close button: anything steeper than about 1 in 5 never becomes a push.
+PUSH_START_PX = 24.0
+PUSH_DRIFT_PX = 5.0
+PUSH_ARM_MS = 1500
+
+#: Starting on a ball rather than in the snow, half of that is enough (and half the drift, so the
+#: slope that counts as crossing is the same): a hand that rested beside its ball would otherwise
+#: be past the small ones before it pushed anything.
+BALL_START = 0.5
+
+#: Once pushing, the hand may ride this far above a full pile or below the window's edge (the snow
+#: under it has gone, so "inside the snow" no longer says anything), and may wobble back this far
+#: before it counts as turning round, which needs a new start.
+PUSH_ABOVE_PX = 12.0
+PUSH_BELOW_PX = 8.0
+PUSH_TURN_PX = 6.0
+
+#: Mid-push the swipe takes over this much later than ``BRUSH_SPEED``: a hand that pushes briskly
+#: spikes past it for a sample or two, and that must not blow its own ball away.
+PUSH_BRUSH_FACTOR = 1.4
+
+#: The hand's speed is smoothed over about this long before a ball inherits it: at a slow hand's
+#: 1-2 whole px a sample, one sample's speed is mostly rounding.
+PUSH_SPEED_MS = 40.0
+
+#: What ploughing leaves behind, and the slope of the face it cuts in the snow ahead.
+REST_PX = 4.0
+PLOUGH_SLOPE = 1.6
+PLOUGH_AHEAD_PX = 3.0        # the face starts this far ahead of the hand
+
+#: A small ball is pushed along on a gentler ramp of snow (``RAMP_SLOPE``, reaching back under it);
+#: by ``LOW_BALL_PX`` across it stands taller than the pile, and rolls on the rest it leaves with
+#: the face just touching its front. In between it settles from one to the other. Either way it
+#: lies on something: on a steep face alone it would hang in the air behind it.
+RAMP_SLOPE = 0.8
+LOW_BALL_PX = 32.0
+
+#: Ploughed snow is heaped over this far ahead, highest near the hand, until it makes a ball.
+HEAP_REACH_PX = 78.0
+
+#: Diameters, 96-DPI px: a ball forms at the first and stops taking snow in at the second.
+BALL_MIN_PX = 18.0
+BALL_MAX_PX = 56.0
+
+#: ...and never before this much of ploughing, so the snow is seen to heap up first.
+PLOUGH_MIN_PX = 40.0
+
+#: A ball of radius ``r`` holds ``BALL_PACK * r^3`` px^2 of pile snow (at 96 DPI): with the cube of
+#: its radius, like a real one, so a small ball grows quickly and a big one slowly. Set so one
+#: full 700 px pile makes a ball of about 50 px; see the numbers in ``tests/smoke_snow_roll.py``.
+BALL_PACK = 0.88
+
+#: At most this many balls on one pile; past that a push only heaps the snow up.
+MAX_BALLS = 6
+
+#: A ball is pushed from this fraction of its radius behind its middle (the hand overlaps its
+#: trailing side) and slides into that place over a few px rather than jumping there.
+GRIP = 0.6
+GRIP_REACH = 0.5             # a hand this far (in radii) past its middle still has hold of it
+GRIP_EASE = 0.5
+GRIP_SLACK_PX = 2.0
+
+#: A pushed ball that hears no more from the hand for this long is let go of.
+HOLD_MS = 60
+
+#: A ball pressed on in play mode (:meth:`SnowField.grab`) stays put until the hand has gone this
+#: far, so a plain click on one does not nudge it.
+GRAB_START_PX = 3.0
+
+#: A free ball slows by this much and lies still below ``ROLL_STOP_PX_S``: a 300 px/s push rolls
+#: on for about 65 px.
+ROLL_FRICTION_PX_S2 = 700.0
+ROLL_STOP_PX_S = 12.0
+ROLL_MAX_PX_S = 650.0
+KICK = 0.6                   # a swipe through a ball sends it off at this much of the hand's speed
+
+#: How deep a ball sits in what it lies on, as a fraction of its radius, and how fast it sinks or
+#: climbs to its place (a time constant).
+BALL_SINK = 0.15
+SETTLE_MS = 60.0
+SETTLED_PX = 0.4
+
+#: Balls touch at this fraction of their radii: snow gives a little.
+BALL_TOUCH = 0.95
+BALL_BOUNCE = 0.2
+
+#: A ball tips off once its middle is this far past the window's side, at no less than this speed,
+#: so it falls clear of the window rather than down its frame.
+TIP_PX = 4.0
+TIP_MIN_PX_S = 90.0
+
+#: A small crumb breaks off about every this many px of pushing.
+CRUMB_EVERY_PX = 45.0
+CRUMB_PX = (3.0, 5.0)
+
+#: A falling ball that finds no room bursts into at most this many lumps.
+BURST_CHUNKS = 14
+BURST_PX_S = 170.0
+
+# --- the ground: snow along the taskbar (R3) -----------------------------------------------------
+
+#: How deep it lies when grown, how high it may be heaped, and what ploughing leaves of it. Low: it
+#: lies over the last few px of whatever window is behind it, all day.
+GROUND_PX = 12.0
+GROUND_MAX_PX = 30.0
+GROUND_REST_PX = 2.5
+
+#: Long, low drifts instead of a window pile's level top, as fractions of the depth with their
+#: lengths in px (a real length, not a share of the width: a screen is a screen wide).
+GROUND_DRIFTS = ((0.20, 610.0), (0.12, 233.0))
+
+#: Snow that lands there spreads this many columns either way and always finds room: whole piles
+#: come down on it, and lumps falling through the ground would look wrong. What does not fit is
+#: booked as gone to the floor. Snow heaped above the grown depth settles back by this share of
+#: the excess on every growth step, so the ground stays low for good.
+GROUND_SPREAD_COLS = 8
+GROUND_SETTLE = 0.12
+GROUND_SETTLE_MIN_PX = 0.25
+
+#: The pointer goes down to the taskbar and back all day, so on the ground only a flat sideways
+#: swipe (this many times faster across than up or down) knocks snow off, and there is no flick.
+GROUND_SWIPE_FLAT = 3.0
+
+#: The ends of the ground are the sides of the screen: a ball stops there, and one that ran into
+#: it comes back at this much of its speed.
+WALL_BOUNCE = 0.3
+
+# --- Nib and the balls, snowmen (R4) --------------------------------------------------------------
+
+#: Where his feet are in his rectangle (the same share the app gives for a window he stands on),
+#: and how far down it a pile's line must run to be the one he stands on, or in front of.
+NIB_FEET = (0.3, 0.7)
+NIB_FEET_FROM = 0.5
+
+#: A ball touching him is one contact until it is this far away again.
+NIB_CLEAR_PX = 4.0
+
+#: He kicks a ball off at this speed (about 125 px of rolling), and starts one of his own this
+#: big at this speed (about 80 px), from the snow within ``NIB_BALL_REACH_PX`` of his feet.
+NIB_KICK_PX_S = 420.0
+NIB_ROLL_PX_S = 340.0
+NIB_BALL_PX = 14.0
+NIB_BALL_REACH_PX = 60.0
+NIB_BALL_ROOM_PX = 45.0
+
+#: A ball of his own that nobody touches starts to melt after this long, the way a snowman does.
+#: He makes two or three an hour: left lying, they would have all ``MAX_BALLS`` places on the
+#: taskbar by lunchtime, and then neither he nor you could roll another.
+NIB_BALL_MS = 1_200_000
+
+#: Play mode: a ball held by its press comes up off the pile once the hand has gone this far up
+#: (from the press before it has rolled, past the ball's top after).
+LIFT_PX = 8.0
+
+#: Let go of a ball slower than ``SET_DOWN_PX_S`` with its underside within ``SET_DOWN_PX`` above
+#: the top of a ball at rest, or a little into it, and it stays there: a snowman. The head may be
+#: no bigger than the body, and its middle must be over the middle ``SET_DOWN_W`` of it.
+SET_DOWN_PX_S = 260.0
+SET_DOWN_PX = 28.0
+SET_DOWN_W = 0.6
+HEAD_SINK = 0.25             # how deep the head sits in the body, as a fraction of its radius
+
+#: A snowman stands for an hour; over the last ``MELT_MS`` of it he shrinks in ``MELT_STEPS`` steps
+#: by ``MELT_SHRINK`` each, and then he is gone. So does a small ball of Nib's (``NIB_BALL_MS``).
+SNOWMAN_MS = 3_600_000
+MELT_MS = 300_000
+MELT_STEPS = 8
+MELT_SHRINK = 0.93
+
 _EPS = 1e-9
+
+
+def ground_key(monitor: int) -> int:
+    """The key of the pile along monitor ``monitor``'s taskbar."""
+    return -(int(monitor) + 1)
+
+
+def ball_mass(r: float, scale: float = 1.0) -> float:
+    """The pile snow (px^2) in a ball of radius ``r`` px at ``scale``."""
+    return BALL_PACK * (r / scale) ** 3 * scale * scale
+
+
+def ball_radius(mass: float, scale: float = 1.0) -> float:
+    """The radius of a ball holding ``mass``: :func:`ball_mass` the other way round."""
+    return scale * max(0.0, mass / (BALL_PACK * scale * scale)) ** (1.0 / 3.0)
 
 
 @dataclass
@@ -283,18 +488,29 @@ class Cap:
     """
 
     def __init__(self, hwnd: int, rect: Rect, now_ms: float, scale: float = 1.0,
-                 fill: float = 0.0) -> None:
+                 fill: float = 0.0, ground: bool = False) -> None:
         self.hwnd = int(hwnd)
         self.rect = tuple(int(v) for v in rect)
         self.scale = float(scale)
         s = self.scale
+        #: The pile along a taskbar (:meth:`SnowField.set_ground`), and whether that taskbar has
+        #: slid off the screen just now: then the pile keeps its snow but is all covered.
+        self.ground = bool(ground)
+        self.away = False
+        #: Its depth when grown, the most it can hold and what ploughing leaves, in px.
+        self.grown_px = (GROUND_PX if ground else CAP_PX) * s
+        self.max_px = (GROUND_MAX_PX if ground else CAP_MAX_PX) * s
+        self.rest_px = (GROUND_REST_PX if ground else REST_PX) * s
+        #: Extra room above the balls in :meth:`extent`, for the head of a snowman standing here.
+        self.headroom = 0.0
         left, top, right, _bottom = self.rect
         self.top = float(top)
         # The window's own look comes from its handle, never the field's rng, so it is the same
         # however many other caps exist or in which order they were made.
         self.rng = random.Random(self.hwnd)
         r = self.rng
-        self.overhang = (r.uniform(*OVERHANG_PX) * s, r.uniform(*OVERHANG_PX) * s)
+        self.overhang = ((0.0, 0.0) if ground else
+                         (r.uniform(*OVERHANG_PX) * s, r.uniform(*OVERHANG_PX) * s))
         self.col = COLUMN_PX * s
         self.x0 = left - self.overhang[0]
         self.x1 = right + self.overhang[1]
@@ -307,8 +523,15 @@ class Cap:
         self.target: list[float] = []
         self.lip_max: list[float] = []
         caption_from = right - CAPTION_ZONE_PX * s
+        drifts = [(amp, math.tau / (length * s), r.uniform(0.0, math.tau))
+                  for amp, length in GROUND_DRIFTS] if ground else ()
         for i in range(n):
             cx = self.x0 + (i + 0.5) * self.col
+            if ground:         # level to both ends: the screen's sides cut it off, not a corner
+                drift = sum(amp * math.sin((cx - self.x0) * k + ph) for amp, k, ph in drifts)
+                self.target.append(self.grown_px * (1.0 + drift))
+                self.lip_max.append(0.0)
+                continue
             d = min(cx - self.x0, self.x1 - cx)
             taper = 1.0 if d >= radius else math.sqrt(max(0.0, 1.0 - (1.0 - d / radius) ** 2))
             wave = 1.0 + WAVE * math.sin(phase + freq * math.tau * (cx - self.x0) / max(1.0, span))
@@ -316,9 +539,12 @@ class Cap:
             inside = left <= cx < right and cx < caption_from
             self.lip_max.append(LIP_PX * s if inside else 0.0)
         self.heights = [t * max(0.0, min(1.0, fill)) for t in self.target]
+        #: The snow on it fully grown (no icicles): what ``QUIET_FRACTION`` is a fraction of. Kept,
+        #: because the app asks how full the pile under him is on every tick.
+        self.full_mass = sum(self.target) * self.col
 
         self.icicles: list[Icicle] = []
-        for side in ("left", "right"):
+        for side in () if ground else ("left", "right"):
             over = self.overhang[0] if side == "left" else self.overhang[1]
             edge = left if side == "left" else right
             count = r.randint(*ICICLES_PER_SIDE)
@@ -339,12 +565,33 @@ class Cap:
 
         self.covered: list[tuple[float, float]] = []
         self.occluders: list[Rect] = []
-        #: Where Nib stands on this pile, ``(x0, x1)`` absolute, or ``None``: the snow there is
-        #: pressed down to ``DENT_PX`` and does not grow back above it (:meth:`SnowField.set_dent`).
+        #: Where Nib's feet are on this pile, ``(x0, x1)`` absolute, or ``None``. The snow there is
+        #: left as it is: he is drawn in front of it (:meth:`SnowField.set_dent`).
         self.dent: tuple[float, float] | None = None
         self.version = 0
+        #: The columns that changed since :meth:`take_dirty`, ``(first, last + 1)``, or ``None``:
+        #: for a view that re-renders only those. A new cap is dirty from end to end.
+        self.dirty: tuple[int, int] | None = (0, n)
         self.next_grow_ms = now_ms + r.uniform(0.0, GROWTH_STEP_MS)  # caps never step together
         self.next_icicle_ms = now_ms + ICICLE_STEP_MS
+        #: The version and mass at which there was nothing left to grow, so that a full pile
+        #: costs a growth step next to nothing.
+        self.done: tuple | None = None
+
+    def touch(self, i0: int, i1: int) -> None:
+        """Columns ``i0`` up to and including ``i1`` changed: a new version, and a wider
+        :attr:`dirty` span."""
+        self.version += 1
+        lo, hi = max(0, i0), min(self.n, i1 + 1)
+        if lo < hi:
+            if self.dirty is not None:
+                lo, hi = min(lo, self.dirty[0]), max(hi, self.dirty[1])
+            self.dirty = (lo, hi)
+
+    def take_dirty(self) -> tuple[int, int] | None:
+        """The changed column span ``(first, last + 1)`` since the last call, or ``None``."""
+        span, self.dirty = self.dirty, None
+        return span
 
     # geometry
 
@@ -363,23 +610,23 @@ class Cap:
     def visible(self, x: float) -> bool:
         return not any(a <= x < b for a, b in self.covered)
 
-    def dented(self, i: int) -> bool:
-        if self.dent is None:
-            return False
-        return self.dent[0] <= self.column_center(i) < self.dent[1]
-
-    def limit(self, i: int, t: float) -> float:
-        """What growth fills column ``i`` to: ``t``, or less under Nib's feet."""
-        return min(t, DENT_PX * self.scale) if self.dented(i) else t
-
     def extent(self) -> Rect:
         """Everything this cap can ever draw, fixed for its rectangle and scale: a strip window
-        sized to this never has to resize as the cap grows, is piled on or grows icicles."""
+        sized to this never has to resize as the cap grows, is piled on, grows icicles or carries
+        balls - the largest there is, on the deepest snow, about to tip off either end. Only a
+        snowman (:attr:`headroom`) makes it taller, and is reported as a move."""
         s = self.scale
         pad = 2
+        tall = self.max_px + BALL_MAX_PX * s + self.headroom
+        if self.ground:        # never over the taskbar itself, nor onto the screen beside it
+            return (self.rect[0], math.floor(self.top - tall) - pad, self.rect[2],
+                    math.ceil(self.top))
         below = max([LIP_PX * s] + [ic.max_len for ic in self.icicles])
-        return (math.floor(self.x0) - pad, math.floor(self.top - CAP_MAX_PX * s) - pad,
-                math.ceil(self.x1) + pad, math.ceil(self.top + below) + pad)
+        beside = (TIP_PX + BALL_MAX_PX / 2.0) * s
+        return (math.floor(min(self.x0, self.rect[0] - beside)) - pad,
+                math.floor(self.top - tall) - pad,
+                math.ceil(max(self.x1, self.rect[2] + beside)) + pad,
+                math.ceil(self.top + below) + pad)
 
     @property
     def mass(self) -> float:
@@ -388,11 +635,6 @@ class Cap:
     @property
     def full(self) -> bool:
         return all(h >= t - _EPS for h, t in zip(self.heights, self.target))
-
-    @property
-    def full_mass(self) -> float:
-        """The snow on it fully grown (no icicles): what ``QUIET_FRACTION`` is a fraction of."""
-        return sum(self.target) * self.col
 
     def hidden(self) -> bool:
         """Is every column that holds snow behind another window?"""
@@ -419,7 +661,105 @@ class Chunk:
     rect: Rect | None = None  # where it was last reported, for the dirty box
     misses_nib: bool = False  # his own puff: thrown up past him, never a hit
     mode: str = ""           # how it left: "brush" | "flick" | "throw" | "drop" | "puff"
-    #                          (a snowball let go of when play mode ends is a "drop")
+    #                          (a snowball let go of when play mode ends is a "drop"), or "push"
+    #                          (a ball or heap pushed off the end), "crumb" (broken off while
+    #                          pushing), "burst" (what a ball that landed badly turned into),
+    #                          "topple" (a snowman's head coming down)
+    r: float = 0.0           # a ball's radius (half ``size``), its turn in radians, how fast it
+    angle: float = 0.0       # turns (radians/s) and its texture's seed: a ball keeps its look
+    spin: float = 0.0        # while it falls. All 0 for everything else.
+    seed: int = 0
+    roller: bool = False     # a rolled ball (it may land as one), not a play-mode snowball
+
+
+@dataclass
+class Ball:
+    """A ball of snow lying on, or rolling along, one pile."""
+
+    x: float                 # centre, absolute px
+    y: float
+    r: float                 # px
+    angle: float             # radians, + is clockwise: follows the distance rolled
+    vx: float                # px/s
+    hwnd: int                # the pile it lies on
+    mass: float              # px^2 of pile snow in it
+    seed: int                # its texture's, for as long as it is this ball, in the air too
+    scale: float
+    held: bool = False       # being pushed this very moment
+    id: int = 0
+    t: float = 0.0           # ms: how far its roll has been worked out
+    settled: bool = True     # it lies where the snow under it puts it
+    at_nib: bool = False     # it came up against Nib and has not left him since: one contact
+    melts_ms: float | None = None   # when it starts to melt (one Nib rolled); None never
+    melted: int = 0          # melting steps taken
+
+    @property
+    def moving(self) -> bool:
+        return self.held or self.vx != 0.0 or not self.settled
+
+    def rect(self) -> Rect:
+        """The box it is drawn in, with a px to spare, like a chunk's."""
+        return (math.floor(self.x - self.r) - 1, math.floor(self.y - self.r) - 1,
+                math.ceil(self.x + self.r) + 1, math.ceil(self.y + self.r) + 1)
+
+
+@dataclass
+class Snowman:
+    """A ball set on another. The body is still one of :attr:`SnowField.balls`, lying on its pile
+    like any other; this is the head on it. Anything that rolls the body knocks the head off."""
+
+    body: Ball
+    r: float                 # the head's
+    mass: float
+    seed: int
+    id: int
+    born_ms: float
+    roller: bool = False     # the head is a rolled ball, not a scooped snowball
+    melted: int = 0          # melting steps taken
+
+    @property
+    def key(self) -> int:
+        """The key of the pile he stands on."""
+        return self.body.hwnd
+
+    @property
+    def x(self) -> float:
+        return self.body.x
+
+    @property
+    def y(self) -> float:
+        """The middle of him, head and all."""
+        return (self.head_y - self.r + self.body.y + self.body.r) / 2.0
+
+    @property
+    def head_y(self) -> float:
+        return self.body.y - self.body.r - self.r * (1.0 - HEAD_SINK)
+
+    def rect(self) -> Rect:
+        r = max(self.r, self.body.r)
+        return (math.floor(self.x - r), math.floor(self.head_y - self.r),
+                math.ceil(self.x + r), math.ceil(self.body.y + self.body.r))
+
+
+@dataclass
+class _Push:
+    """One slow movement through a pile: arming until ``dir`` is set, pushing from then on."""
+
+    hwnd: int
+    x: float                 # where it started counting
+    y: float
+    t0: float
+    px: float                # the last sample
+    t: float
+    dir: int = 0             # +1 right, -1 left, 0 not a push yet
+    vx: float = 0.0          # px/s, smoothed
+    back: float = 0.0        # how far it has wobbled back
+    since_crumb: float = 0.0
+    ploughed: float = 0.0    # px it has gone since it last had a ball
+    met: Ball | None = None  # the ball it started on: caught up with if the hand is past it
+    before: list[float] | None = None   # the pile as it was before the heap now being made
+    ball: Ball | None = None  # play mode: the ball pressed on, which goes wherever the hand does
+    grip: float = 0.0        # ...and how far its middle is from the hand
 
 
 @dataclass
@@ -430,14 +770,18 @@ class Landing:
     y: float
     mass: float
     kind: str
-    hwnd: int = 0            # the cap it landed on
+    hwnd: int = 0            # the cap it landed on, or a "roll" rolled along
     mode: str = ""           # the chunk's: Nib reacts to snow you knocked off ("brush", "flick",
-    #                          "throw"), not to a pile falling off a window that moved ("drop")
+    #                          "throw"), not to a pile falling off a window that moved ("drop").
+    #                          "roll": no chunk at all, a ball rolled up against his feet and
+    #                          lies there; (x, y) is its middle and nothing was lost
+    ball: int = 0            # a "roll"'s :attr:`Ball.id`, for :meth:`SnowField.kick`
 
 
 @dataclass
 class Gesture:
-    kind: str                # "brush" | "flick" | "throw" (a snowball, play mode)
+    kind: str                # "brush" | "flick" | "throw" (a snowball, play mode) | "push" (once,
+    #                          as a push begins to move snow or a ball; ``mass`` 0)
     hwnd: int
     x: float
     y: float
@@ -461,10 +805,12 @@ class Changes:
     faded: int = 0              # chunks dropped by the budget or after MAX_AIR_MS in the air
     removed: set[int] = field(default_factory=set)         # caps gone: hide these strips
     moved: set[int] = field(default_factory=set)           # new ``extent()``: move these strips
+    balls_moved: set[int] = field(default_factory=set)     # a ball moved on, came to or left these
+    snowman: bool = False       # a new one was built
 
     def __bool__(self) -> bool:
         return bool(self.caps or self.boxes or self.landed or self.gestures or self.faded
-                    or self.removed or self.moved)
+                    or self.removed or self.moved or self.balls_moved or self.snowman)
 
 
 @dataclass
@@ -479,12 +825,13 @@ class StackSync:
     moved: set[int] = field(default_factory=set)       # new ``extent()``: move these strips
     removed: set[int] = field(default_factory=set)     # caps gone: hide these strips
     clipped: set[int] = field(default_factory=set)     # new ``occluders``: re-mask these strips
+    melted: set[int] = field(default_factory=set)      # a snowman or ball here shrank or went
     chunks: int = 0                                    # chunks the pass put in the air
     fullscreen: set[int] = field(default_factory=set)  # monitors a window covers: hide their snow
 
     def __bool__(self) -> bool:
         return bool(self.added or self.caps or self.moved or self.removed or self.clipped
-                    or self.chunks)
+                    or self.melted or self.chunks)
 
 
 class SnowField:
@@ -507,6 +854,12 @@ class SnowField:
         #: snow counts as in the air (``mass_in_air``), so the ledger balances while you carry it.
         self.ball: Chunk | None = None
         self._ball_samples: list[tuple[float, float, float]] = []
+        self._ball_hold = (0.0, 0.0)        # from the pointer to its middle
+        #: The balls lying on or rolling along the piles. Their snow counts in ``mass_in_caps``.
+        self.balls: list[Ball] = []
+        #: The snowmen: heads standing on some of those balls. Their snow counts there too.
+        self.snowmen: list[Snowman] = []
+        self._pushing: _Push | None = None
         #: Where all the snow went. ``grown`` is every px^2 that ever appeared (growth, icicles,
         #: ``fill``); the rest are the exits. ``mass_in_caps + mass_in_air + floor + nib + faded
         #: + vanished == grown`` always (up to float rounding).
@@ -538,14 +891,35 @@ class SnowField:
 
     # --- caps --------------------------------------------------------------------------------
 
+    def set_ground(self, grounds: Sequence[Rect | None], now_ms: float,
+                   away: Iterable[int] = ()) -> None:
+        """Where snow can lie along the taskbars: per monitor the rectangle of the one along its
+        bottom, or ``None``. A monitor's pile is there as long as its entry is and goes quietly
+        with it, balls and all; at another place, size or scale it starts afresh as full as it
+        was. ``away`` are the monitors whose taskbar has slid off the screen for now: the pile
+        keeps its snow, and :meth:`sync` covers it. Call it before every ``sync``."""
+        want = {ground_key(idx): tuple(int(v) for v in rect)
+                for idx, rect in enumerate(grounds) if rect is not None}
+        hidden = {ground_key(idx) for idx in away}
+        for key in [k for k, cap in self.caps.items() if cap.ground and k not in want]:
+            self.remove_cap(key)
+        for key, rect in want.items():
+            idx = -key - 1
+            s = self.scales[idx] if idx < len(self.scales) else 1.0
+            cap = self.caps.get(key)
+            if cap is None or cap.rect != rect or cap.scale != s:
+                fill = 0.0 if cap is None else min(1.0, self.fullness(key))
+                cap = self.add_cap(key, rect, now_ms, s, fill, ground=True)
+            cap.away = key in hidden
+
     def add_cap(self, hwnd: int, rect: Rect, now_ms: float, scale: float = 1.0,
-                fill: float = 0.0) -> Cap:
+                fill: float = 0.0, ground: bool = False) -> Cap:
         """A cap for a window (replacing any it had, whose snow vanishes). ``fill`` starts it part
         or fully grown (0..1), which counts as grown snow in the ledger."""
         prev = self.caps.get(hwnd)
         if prev is not None:
             self.remove_cap(hwnd)
-        cap = Cap(hwnd, rect, now_ms, scale, fill)
+        cap = Cap(hwnd, rect, now_ms, scale, fill, ground)
         if prev is not None:
             cap.version = prev.version + 1
         self.caps[cap.hwnd] = cap
@@ -562,17 +936,23 @@ class SnowField:
         cap = self.caps.pop(hwnd, None)
         if cap is not None:
             self.ledger["vanished"] += cap.mass
+            for ball in self.balls_on(cap.hwnd):
+                self._forget(ball)
+            if self._pushing is not None and self._pushing.hwnd == cap.hwnd:
+                self._pushing = None
+            self._pending.balls_moved.discard(cap.hwnd)
             self._pending.caps.discard(cap.hwnd)
             self._pending.moved.discard(cap.hwnd)
             self._pending.removed.add(cap.hwnd)
 
     def drop_cap(self, hwnd: int, now_ms: float) -> int:
-        """The whole pile falls (its window moved, was minimised or closed), and the cap goes.
-        Returns how many chunks it made."""
+        """The whole pile falls (its window moved, was minimised or closed), its balls with it, and
+        the cap goes. Returns how many chunks it made."""
         cap = self.caps.get(hwnd)
         if cap is None:
             return 0
-        made = self.release_span(hwnd, cap.x0, cap.x1, now_ms)
+        made = self._drop_balls(cap, now_ms)
+        made += self.release_span(hwnd, cap.x0, cap.x1, now_ms)
         made += self._snap_icicles(cap, cap.icicles, now_ms, (0.0, 0.0), "drop", self._new_stroke())
         self.remove_cap(hwnd)
         return made
@@ -613,18 +993,31 @@ class SnowField:
                 cap.next_grow_ms = now_ms + GROWTH_STEP_MS
             if cap.next_icicle_ms > now_ms + 2 * ICICLE_STEP_MS:
                 cap.next_icicle_ms = now_ms + ICICLE_STEP_MS
+            if now_ms < min(cap.next_grow_ms, cap.next_icicle_ms) - GROWTH_STEP_MS / 4:
+                continue             # nothing due: not even its snow added up
             before = cap.mass
+            done = cap.done == (cap.version, before)
+            stepped = False
+            settled = 0.0
+            lo, hi = cap.n, -1       # the columns that changed: a brushed gap filling in is a few
             if now_ms >= cap.next_grow_ms - GROWTH_STEP_MS / 4:
                 due = cap.next_grow_ms + GROWTH_STEP_MS
                 cap.next_grow_ms = due if due > now_ms else now_ms + GROWTH_STEP_MS
-                for i, t in enumerate(cap.target):
+                stepped = True
+                for i, t in enumerate(cap.target) if not done else ():
                     h = cap.heights[i]
-                    t = cap.limit(i, t)
                     if h < t - _EPS:
                         pace = max(GROWTH_MIN_PACE, 2.0 * math.sqrt(max(0.0, 1.0 - h / t)))
                         step = t / GROWTH_STEPS * pace * (1.0 + cap.rng.uniform(-GROWTH_NOISE,
                                                                                 GROWTH_NOISE))
                         cap.heights[i] = min(t, h + step)
+                        lo, hi = min(lo, i), i
+                    elif cap.ground and h > t + _EPS:
+                        down = min(h - t, max(GROUND_SETTLE_MIN_PX * cap.scale,
+                                              GROUND_SETTLE * (h - t)))
+                        cap.heights[i] = h - down
+                        settled += down * cap.col
+                        lo, hi = min(lo, i), i
             if now_ms >= cap.next_icicle_ms - GROWTH_STEP_MS / 4:
                 due = cap.next_icicle_ms + ICICLE_STEP_MS
                 cap.next_icicle_ms = due if due > now_ms else now_ms + ICICLE_STEP_MS
@@ -633,11 +1026,15 @@ class SnowField:
                     if ic.length < ic.max_len and support >= ICICLE_GROW_FILL * cap.target[
                             ic.column]:
                         ic.length = min(ic.max_len, ic.length + ICICLE_STEP_PX * cap.scale)
-            grown = cap.mass - before
-            if grown > _EPS:
-                self.ledger["grown"] += grown
-                cap.version += 1
+                        lo, hi = min(lo, ic.column), max(hi, ic.column)
+            if lo <= hi:
+                self.ledger["vanished"] += settled
+                self.ledger["grown"] += cap.mass - before + settled
+                cap.touch(lo, hi)
+                self._rest_balls(cap)   # they ride up on the new snow, never buried by it
                 changed.add(cap.hwnd)
+            elif stepped and not done and all(ic.length >= ic.max_len for ic in cap.icicles):
+                cap.done = (cap.version, before)
         return changed
 
     def near(self, x: float, y: float, margin: float = 0.0) -> int | None:
@@ -659,53 +1056,15 @@ class SnowField:
             return 0.0
         return cap.mass / cap.full_mass
 
-    def set_dent(self, hwnd: int, span: tuple[float, float] | None) -> set[int]:
-        """Nib stands on ``hwnd``'s pile between ``span``'s two x (absolute px), or on no pile
-        (``hwnd`` 0 or ``span`` ``None``). The snow under his feet is pressed down to
-        ``DENT_PX`` and pushed out into a rim either side; growth does not fill it back up
-        while he stands there, and does once he has gone. Cheap and idempotent - the app calls
-        it on every tick he is perched - and returns the caps whose shape changed (their
-        ``version`` is bumped; they are *not* queued in ``Changes``, so the view re-renders
-        them itself, once). A pile replaced by a move or resize comes back undented, and the
-        next call presses it again."""
+    def set_dent(self, hwnd: int, span: tuple[float, float] | None) -> None:
+        """Nib stands on ``hwnd``'s pile with his feet between ``span``'s two x (absolute px), or
+        on no pile (``hwnd`` 0 or ``span`` ``None``): balls stop there. The snow itself is not
+        touched. He is drawn in front of it, so it shows between his legs and close around him;
+        pressing it down left a bare gap there, and another wherever he had stood. The app calls
+        it on every tick he is perched."""
         want = (float(min(span)), float(max(span))) if hwnd and span is not None else None
-        changed: set[int] = set()
         for cap in self.caps.values():
-            dent = want if cap.hwnd == hwnd else None
-            if cap.dent == dent:
-                continue
-            cap.dent = dent
-            if dent is not None and self._press(cap):
-                changed.add(cap.hwnd)
-        return changed
-
-    def _press(self, cap: Cap) -> bool:
-        floor = DENT_PX * cap.scale
-        limit = CAP_MAX_PX * cap.scale
-        under = [i for i in range(cap.n) if cap.dented(i)]
-        if not under:
-            return False
-        pressed = {"left": 0.0, "right": 0.0}
-        middle = (cap.dent[0] + cap.dent[1]) / 2.0
-        for i in under:
-            extra = cap.heights[i] - floor
-            if extra > _EPS:
-                cap.heights[i] = floor
-                pressed["left" if cap.column_center(i) < middle else "right"] += extra * cap.col
-        if pressed["left"] + pressed["right"] <= _EPS:
-            return False
-        rims = {"left": range(under[0] - 1, under[0] - 1 - DENT_RIM_COLS, -1),
-                "right": range(under[-1] + 1, under[-1] + 1 + DENT_RIM_COLS)}
-        for side, mass in pressed.items():
-            cols = [j for j in rims[side] if 0 <= j < cap.n]
-            for k, j in enumerate(cols):
-                share = mass / (len(cols) - k)        # even shares, the overflow passed on
-                give = min(share, max(0.0, limit - cap.heights[j]) * cap.col)
-                cap.heights[j] += give / cap.col
-                mass -= give
-            self.ledger["vanished"] += mass           # no room: packed away
-        cap.version += 1
-        return True
+            cap.dent = want if cap.hwnd == hwnd else None
 
     def puff(self, x: float, y: float, now_ms: float, scale: float = 1.0,
              half_width: float = 0.0) -> int:
@@ -781,25 +1140,49 @@ class SnowField:
             keep = 1.0 - take / have
             for j in cols:
                 cap.heights[j] *= keep
-            cap.version += 1
+            cap.touch(cols[0], cols[-1])
+            self._rest_balls(cap)
             self._pending.caps.add(cap.hwnd)
             loose = [ic for ic in cap.icicles if ic.length > _EPS
                      and cap.heights[ic.column] < ICICLE_SUPPORT_PX * s]
             self._snap_icicles(cap, loose, now_ms, (0.0, 0.0), "drop", self._new_stroke())
             self.ball = Chunk(self._next_id, float(x), float(y), 0.0, 0.0, take, SNOWBALL_PX * s,
-                              s, now_ms, cap.hwnd, True, "ball", self._new_stroke(), mode="throw")
+                              s, now_ms, cap.hwnd, True, "ball", self._new_stroke(), mode="throw",
+                              r=SNOWBALL_PX * s / 2.0, seed=self._next_id)
             self._next_id += 1
             self.ball.monitor = self._monitor_of(x, y)
             self._ball_samples = [(float(x), float(y), float(now_ms))]
+            self._ball_hold = (0.0, 0.0)
             return True
         return False
+
+    def _take_up(self, chunk: Chunk, x: float, y: float, now_ms: float) -> None:
+        """A ball already made comes into the hand at ``(x, y)``, held where it was taken."""
+        self._next_id += 1
+        self.lift()
+        chunk.monitor = self._monitor_of(chunk.x, chunk.y)
+        self.ball = chunk
+        self._ball_hold = (chunk.x - x, chunk.y - y)
+        self._ball_samples = [(chunk.x, chunk.y, float(now_ms))]
+
+    def _lift_ball(self, ball: Ball, x: float, y: float, now_ms: float) -> None:
+        """The hand holding a ball on a pile went up: the ball comes with it."""
+        man = self._man_on(ball)
+        if man is not None:
+            self._topple(man, 0.0, now_ms)
+        self.balls.remove(ball)
+        self._pending.balls_moved.add(ball.hwnd)
+        self._take_up(Chunk(self._next_id, ball.x, ball.y, 0.0, 0.0, ball.mass, 2.0 * ball.r,
+                            ball.scale, now_ms, ball.hwnd, True, "ball", self._new_stroke(),
+                            mode="throw", r=ball.r, angle=ball.angle, seed=ball.seed,
+                            roller=True), x, y, now_ms)
 
     def carry(self, x: float, y: float, now_ms: float) -> None:
         """The pointer moved with the ball in hand: it goes where the pointer is."""
         ball = self.ball
         if ball is None:
             return
-        ball.x, ball.y = float(x), float(y)
+        ball.x, ball.y = x + self._ball_hold[0], y + self._ball_hold[1]
         ball.monitor = self._monitor_of(ball.x, ball.y)
         samples = self._ball_samples
         if samples and now_ms <= samples[-1][2]:
@@ -813,7 +1196,8 @@ class SnowField:
         """Let go of the ball at ``(x, y)``: it flies at the pointer's velocity over the last
         ``THROW_WINDOW_MS`` (clamped to ``SNOWBALL_MAX_PX_S``), as a chunk like any other - it
         lands on a pile, the floor or Nib. A pointer that stopped before letting go just drops
-        it. Reported as a ``"throw"`` gesture, so a throw near him is snow played with near him.
+        it - onto a ball lying right under it, that makes a snowman, and the ball is not in the air
+        at all. Reported as a ``"throw"`` gesture, so a throw near him is snow played with near him.
         Returns the chunk, or ``None`` with no ball in hand."""
         ball = self.ball
         if ball is None:
@@ -831,6 +1215,8 @@ class SnowField:
         speed = math.hypot(vx, vy)
         if speed > top:
             vx, vy = vx * top / speed, vy * top / speed
+        if speed <= SET_DOWN_PX_S * ball.scale and self._set_on(ball, now_ms):
+            return ball
         self._launch(ball, vx, vy, now_ms)
         self._pending.gestures.append(Gesture("throw", ball.source, ball.x, ball.y, ball.mass,
                                               now_ms))
@@ -850,6 +1236,7 @@ class SnowField:
         self.ball = None
         self._ball_samples = []
         ball.vx, ball.vy = vx, vy
+        ball.spin = vx / max(1.0, ball.r)
         ball.born = now_ms          # MAX_AIR_MS counts from the throw, not the scoop
         ball.group = self._new_stroke()
         if self._last_step is None or not self.chunks:
@@ -864,7 +1251,7 @@ class SnowField:
     # --- the window stack --------------------------------------------------------------------
 
     def sync(self, stack: Iterable[tuple[int, Rect, bool, bool]] | None, now_ms: float,
-             own: Iterable[int] = ()) -> StackSync:
+             own: Iterable[int] = (), over: Iterable[int] = ()) -> StackSync:
         """Follow the desktop. ``stack`` is ``win_integration.list_window_stack()``: every window
         you can see, front to back, as ``(hwnd, rect, zoomed, topmost)``. Called at 2 Hz on its
         own timer, never per frame; pure, and silent - falsy, no ``version`` bumped - when the
@@ -897,6 +1284,10 @@ class SnowField:
         *   ``fullscreen`` names each monitor that some unmaximised window covers whole:
             ``win_integration.is_fullscreen_on_monitor`` asks only about the foreground window.
 
+        *   The ground (:meth:`set_ground`) lies in front of every ordinary window, so only
+            always-on-top ones, and the handles in ``over``, hide any of it.
+        *   A snowman whose hour is up melts, and a ball Nib rolled some while ago.
+
         ``stack`` ``None`` (the pass failed) changes nothing. ``own`` are handles never to treat
         as windows (the stack helper already leaves out this process's). Chunks made here fly from
         the next :meth:`step`; every cap change pending - this pass's and any before it - is in
@@ -907,12 +1298,16 @@ class SnowField:
             out.fullscreen = set(self.fullscreen)
             return out
         skip = {int(h) for h in own}
+        raised = {int(h) for h in over}
         entries: list[tuple[int, Rect, bool]] = []
-        for hwnd, rect, zoomed, _topmost in stack:
+        above: list[Rect] = []           # what is in front of the ground
+        for hwnd, rect, zoomed, topmost in stack:
             h = int(hwnd)
             r = tuple(int(v) for v in rect)
             if h not in skip and r[2] > r[0] and r[3] > r[1]:
                 entries.append((h, r, bool(zoomed)))
+                if topmost or h in raised:
+                    above.append(r)
         self.fullscreen = {idx for idx, mon in enumerate(self.monitors)
                            if any(not z and _covers(r, mon) for _h, r, z in entries)}
         out.fullscreen = set(self.fullscreen)
@@ -961,9 +1356,10 @@ class SnowField:
         # Piles whose window went.
         present = {h for h, _r, _z in entries}
         kept = set(keep)
-        gone = [h for h in self.caps if h not in kept]
+        windows = [h for h, cap in self.caps.items() if not cap.ground]
+        gone = [h for h in windows if h not in kept]
         vanished = [h for h in gone if h not in present]
-        mass_exit = len(vanished) >= MASS_EXIT_CAPS and 2 * len(vanished) > len(self.caps)
+        mass_exit = len(vanished) >= MASS_EXIT_CAPS and 2 * len(vanished) > len(windows)
         for h in gone:
             quiet = h in eligible or (mass_exit and h not in present)
             out.chunks += self._let_go(self.caps[h], now_ms, quiet)
@@ -989,21 +1385,26 @@ class SnowField:
         # What hides what. EnumWindows is front to back: everything before a window is over it.
         for h, cap in self.caps.items():
             ext = cap.extent()
-            band = cap.top - COVER_BAND_PX * cap.scale
+            band = cap.top - cap.grown_px / 2.0      # COVER_BAND_PX, on a window's pile
             occluders: list[Rect] = []
             spans: list[tuple[float, float]] = []
-            for _h, r, _z in entries[:order[h]]:
+            if cap.ground:
+                front = [ext] if cap.away else above
+            else:
+                front = [r for _h, r, _z in entries[:order[h]]]
+            for r in front:
                 cut = _intersect(r, ext)
                 if cut is None:
                     continue
                 occluders.append(cut)
-                if r[1] < cap.top and r[3] > band:
+                if r[1] < cap.top and r[3] > band or cap.away:
                     spans.append((max(float(r[0]), cap.x0), min(float(r[2]), cap.x1)))
             covered = _merge_spans(spans)
             if occluders != cap.occluders or covered != cap.covered:
                 cap.occluders, cap.covered = occluders, covered
                 out.clipped.add(h)
 
+        out.melted = self._melt(now_ms) & self.caps.keys()
         pending = self._pending
         out.caps = pending.caps & self.caps.keys()
         out.moved = pending.moved & self.caps.keys()
@@ -1034,8 +1435,13 @@ class SnowField:
 
     def _let_go(self, cap: Cap, now_ms: float, quiet: bool) -> int:
         if quiet or self._quiet(cap):
+            # A pile pushed into balls holds little snow itself, but the balls are plainly there:
+            # they fall, unless nobody could see them.
+            made = 0
+            if not quiet and self._monitor_of_edge(cap.rect) not in self.fullscreen:
+                made = self._drop_balls(cap, now_ms)
             self.remove_cap(cap.hwnd)
-            return 0
+            return made
         return self.drop_cap(cap.hwnd, now_ms)
 
     def _move(self, cap: Cap, rect: Rect, scale: float, now_ms: float) -> int:
@@ -1120,16 +1526,30 @@ class SnowField:
         new.version = cap.version + 1
         new.next_grow_ms, new.next_icicle_ms = cap.next_grow_ms, cap.next_icicle_ms
         new.covered, new.occluders = cap.covered, cap.occluders
+        new.headroom = cap.headroom
         self.caps[cap.hwnd] = new
+        if self._pushing is not None and self._pushing.hwnd == cap.hwnd:
+            self._pushing = None      # its columns are not the new pile's
+        for ball in self.balls_on(cap.hwnd):
+            if rect[0] - TIP_PX * s <= ball.x <= rect[2] + TIP_PX * s:
+                self._place(new, ball, 1.0)
+            elif (new.visible(ball.x)
+                  and self._monitor_of_edge(cap.rect) not in self.fullscreen):
+                self._ball_falls(ball, 0.0, now_ms, "drop")
+                made += 1
+            else:
+                self._forget(ball)
         self._pending.caps.add(cap.hwnd)
         self._pending.moved.add(cap.hwnd)
         return made
 
     # --- the pointer -------------------------------------------------------------------------
 
-    def pointer(self, x: float, y: float, t_ms: float) -> bool:
-        """One pointer sample. Returns True when it knocked or threw snow into the air (start the
-        animation timer). What it changed is reported by the next :meth:`step`."""
+    def pointer(self, x: float, y: float, t_ms: float, swipe: bool = True) -> bool:
+        """One pointer sample. Returns True when it knocked or threw snow into the air, or pushed
+        any (start the animation timer). What it changed is reported by the next :meth:`step`.
+        Without ``swipe`` it only pushes: in play mode a fast hand is on its way to throw
+        something, not brushing the piles it passes."""
         samples = self._samples
         if samples:
             gap = t_ms - samples[-1][2]
@@ -1142,7 +1562,9 @@ class SnowField:
             samples.pop(0)
         if len(samples) < 2:
             self._stroke_hit = False
-            return False
+            if self._pushing is None or self._pushing.ball is None:
+                self._end_push()       # a ball held by its press stays held through a pause
+            return self._push(x, y, t_ms)
         ref = samples[0]
         span = t_ms - ref[2]
         travel = math.hypot(x - ref[0], y - ref[1])
@@ -1151,23 +1573,31 @@ class SnowField:
             return False
         vx, vy = (x - ref[0]) / span, (y - ref[1]) / span   # px/ms
         hit = False
-        for cap in list(self.caps.values()):
+        push = self._pushing
+        for cap in list(self.caps.values()) if swipe else ():
             s = cap.scale
             if travel < MIN_TRAVEL_PX * s:
                 continue
-            if abs(vx) >= BRUSH_SPEED * s and abs(vx) >= abs(vy):
+            brush = BRUSH_SPEED * s
+            if push is not None and push.dir and push.hwnd == cap.hwnd:
+                brush *= PUSH_BRUSH_FACTOR
+            if abs(vx) >= brush and abs(vx) >= abs(vy) * (GROUND_SWIPE_FLAT if cap.ground else 1):
                 hit |= self._brush(cap, (px, py), (x, y), vx, t_ms)
-            elif -vy >= FLICK_SPEED * s and abs(vy) >= abs(vx):
+                hit |= self._kick(cap, (px, py), (x, y), vx, t_ms)
+            elif not cap.ground and -vy >= FLICK_SPEED * s and abs(vy) >= abs(vx):
                 hit |= self._flick(cap, (px, py), (x, y), vx, vy, t_ms)
-        if not hit:
-            self._stroke_hit = False
-        return hit
+        if hit:
+            self._end_push()
+            return True
+        self._stroke_hit = False
+        return self._push(x, y, t_ms, math.hypot(vx, vy))
 
     def lift(self) -> None:
         """The pointer went somewhere it cannot brush (over a window above the snow, or a
         monitor whose snow is hidden): the next sample starts a new movement, so no segment
-        joins the samples either side of it across snow nobody can see."""
+        joins the samples either side of it across snow nobody can see. A push ends too."""
         self._samples.clear()
+        self._end_push()
         self._stroke_hit = False
 
     def _stroke_id(self) -> int:
@@ -1257,6 +1687,801 @@ class SnowField:
         self._pending.gestures.append(Gesture("flick", cap.hwnd, x, cross_y, mass, t_ms))
         return True
 
+    # --- pushing: ploughing the snow and rolling balls of it ---------------------------------
+
+    def balls_on(self, hwnd: int) -> list[Ball]:
+        """The balls lying on one pile."""
+        return [ball for ball in self.balls if ball.hwnd == hwnd]
+
+    @property
+    def pushing(self) -> int:
+        """The window on whose pile a push is under way or a ball is held, or 0."""
+        push = self._pushing
+        return push.hwnd if push is not None and (push.dir or push.ball is not None) else 0
+
+    def grab(self, x: float, y: float, t_ms: float) -> bool:
+        """A press in play mode: if it is on a ball lying on a pile, take hold of it. From here
+        :meth:`pointer` rolls it along with the hand, either way, until :meth:`lift` lets it go - or
+        the hand goes up, and the ball comes up with it into :attr:`ball`. A snowman's head comes
+        into the hand at once. Returns whether there was one."""
+        for man in reversed(self.snowmen):
+            if (math.hypot(x - man.x, y - man.head_y) <= man.r
+                    and self.caps[man.key].visible(x)):
+                self._take_apart(man)
+                self._take_up(Chunk(self._next_id, man.x, man.head_y, 0.0, 0.0, man.mass,
+                                    2.0 * man.r, man.body.scale, t_ms, man.key, True, "ball",
+                                    self._new_stroke(), mode="throw", r=man.r, seed=man.seed,
+                                    roller=man.roller), x, y, t_ms)
+                return True
+        for ball in reversed(self.balls):
+            cap = self.caps[ball.hwnd]
+            if math.hypot(x - ball.x, y - ball.y) <= ball.r and cap.visible(x):
+                self.lift()
+                ball.vx = 0.0
+                self._samples.append((float(x), float(y), float(t_ms)))
+                self._pushing = _Push(cap.hwnd, x, y, t_ms, x, t_ms, ball=ball)
+                return True
+        return False
+
+    def _drag(self, push: _Push, x: float, y: float, t_ms: float) -> bool:
+        """The hand moved with a ball held by its press: the ball rolls along under it."""
+        cap, ball = self.caps.get(push.hwnd), push.ball
+        if cap is None or not any(b is ball for b in self.balls) or not cap.visible(x):
+            self._end_push()                  # it tipped off, or the window did something
+            return False
+        s = cap.scale
+        if y < (ball.y - ball.r if push.dir else push.y) - LIFT_PX * s:
+            self._lift_ball(ball, x, y, t_ms)
+            return True
+        if not push.dir:
+            if abs(x - push.x) < GRAB_START_PX * s:
+                return False
+            push.dir, push.grip = 1 if x > push.x else -1, ball.x - x
+            self._pending.gestures.append(Gesture("push", cap.hwnd, x, ball.y, 0.0, t_ms))
+        dt = max(1.0, t_ms - push.t)
+        push.vx += ((x - push.px) / dt * 1000.0 - push.vx) * min(1.0, dt / PUSH_SPEED_MS)
+        push.since_crumb += abs(x - push.px)
+        push.px, push.t = x, t_ms
+        to = x + push.grip
+        if abs(to - ball.x) < _EPS:
+            return False
+        push.dir = d = 1 if to > ball.x else -1
+        top = ROLL_MAX_PX_S * s
+        ball.held, ball.t, ball.vx = True, t_ms, max(-top, min(top, push.vx))
+        self._rolled(cap, push, ball, self._roll_to(cap, ball, to), d, t_ms)
+        return True
+
+    def _end_push(self) -> None:
+        """The hand is off the snow: whatever it was pushing rolls on by itself."""
+        self._pushing = None
+        for ball in self.balls:
+            ball.held = False
+
+    def _snow_under(self, x: float, y: float) -> Cap | None:
+        """The pile a push could start in from ``(x, y)``: the point is inside its snow, or level
+        with a ball on it and close enough to be on the way to it."""
+        for cap in self.caps.values():
+            i = cap.column_at(x)
+            if i is None or not cap.visible(x):
+                continue
+            bottom = cap.top + cap.lip(i) + BRUSH_REACH_PX * cap.scale
+            if y > bottom:
+                continue
+            if cap.heights[i] > _EPS and y >= cap.top - cap.heights[i]:
+                return cap
+            for ball in self.balls_on(cap.hwnd):
+                if (ball.y - ball.r <= y
+                        and abs(x - ball.x) <= ball.r + 2 * PUSH_START_PX * cap.scale):
+                    return cap
+        return None
+
+    def _in_reach(self, cap: Cap, x: float, y: float) -> bool:
+        """May a push already under way carry on at ``(x, y)``?"""
+        s = cap.scale
+        if not cap.x0 <= x < cap.x1 or not cap.visible(x):
+            return False
+        above = cap.top - cap.grown_px - PUSH_ABOVE_PX * s
+        for ball in self.balls_on(cap.hwnd):
+            if abs(ball.x - x) <= ball.r:
+                above = min(above, ball.y - ball.r)
+        return above <= y <= cap.top + PUSH_BELOW_PX * s
+
+    def _push(self, x: float, y: float, t_ms: float, speed: float = 0.0) -> bool:
+        """One sample of a movement too slow to be a swipe (``speed`` in px/ms). Until it has gone
+        ``PUSH_START_PX`` sideways inside one pile it does nothing at all; from then on it pushes
+        the snow, or the ball it has hold of. Returns whether it moved any."""
+        push = self._pushing
+        if push is not None and push.ball is not None:
+            return self._drag(push, x, y, t_ms)
+        if push is not None and push.dir:
+            cap = self.caps.get(push.hwnd)
+            if cap is not None and self._in_reach(cap, x, y):
+                return self._push_on(cap, push, x, y, t_ms)
+            self._end_push()
+            return False
+        cap = self._snow_under(x, y)
+        if cap is None:
+            self._pushing = None
+            return False
+        s = cap.scale
+        if (push is None or push.hwnd != cap.hwnd or speed >= BRUSH_SPEED * s
+                or abs(y - push.y) > PUSH_DRIFT_PX * s or t_ms - push.t0 > PUSH_ARM_MS):
+            self._pushing = _Push(cap.hwnd, x, y, t_ms, x, t_ms)
+            return False
+        gone = x - push.x
+        d = 1 if gone > 0 else -1
+        if (abs(gone) >= BALL_START * PUSH_START_PX * s
+                and abs(y - push.y) + 0.5 <= BALL_START * PUSH_DRIFT_PX * s):   # whole px
+            push.met = self._ball_ahead(cap, x, d, push.x)
+        if push.met is not None or abs(gone) >= PUSH_START_PX * s:
+            push.dir = d
+            push.vx = gone / max(1.0, t_ms - push.t0) * 1000.0
+            self._pending.gestures.append(Gesture("push", cap.hwnd, x, y, 0.0, t_ms))
+        push.px, push.t = x, t_ms
+        return False
+
+    def _push_on(self, cap: Cap, push: _Push, x: float, y: float, t_ms: float) -> bool:
+        s, d = cap.scale, push.dir
+        moved, dt = (x - push.px) * d, max(1.0, t_ms - push.t)
+        push.vx += ((x - push.px) / dt * 1000.0 - push.vx) * min(1.0, dt / PUSH_SPEED_MS)
+        last, push.px, push.t = push.px, x, t_ms
+        if moved <= 0.0:
+            # Stopped, or going back: what it pushed keeps the speed it had.
+            for ball in self.balls:
+                ball.held = False
+            push.back -= moved
+            if push.back > PUSH_TURN_PX * s:
+                self._pushing = _Push(cap.hwnd, x, y, t_ms, x, t_ms)
+            return False
+        if push.back > 0.0:           # making up what it wobbled back is not new ground
+            slack = min(push.back, moved)
+            push.back -= slack
+            moved -= slack
+            last += slack * d
+            if moved <= 0.0:
+                return False
+        push.since_crumb += moved
+        ball = self._ball_ahead(cap, last, d)
+        if push.met is not None:
+            if ball is None and any(b is push.met for b in self.balls):
+                ball = push.met               # behind the hand still: it rolls up to it
+            else:
+                push.met = None
+        for other in self.balls:
+            if other is not ball:
+                other.held = False
+        if ball is None:
+            did = self._plough(cap, push, last, x, t_ms)
+        else:
+            push.before, push.ploughed = None, 0.0
+            did = self._push_ball(cap, push, ball, last, x, t_ms)
+        return did
+
+    def _ball_ahead(self, cap: Cap, x: float, d: int, since: float | None = None) -> Ball | None:
+        """The ball a hand at ``x`` going ``d`` has hold of, if any: the nearest. With ``since``,
+        any it came to on its way from there, however far past it is by now."""
+        best, best_off = None, 0.0
+        past = 0.0 if since is None else (x - since) * d
+        for ball in self.balls_on(cap.hwnd):
+            off = (ball.x - x) * d
+            if (-GRIP_REACH * ball.r - past <= off <= ball.r * GRIP + GRIP_SLACK_PX * cap.scale
+                    and (best is None or off < best_off)):
+                best, best_off = ball, off
+        return best
+
+    def _push_ball(self, cap: Cap, push: _Push, ball: Ball, last: float, x: float,
+                   t_ms: float) -> bool:
+        d = push.dir
+        off = min(ball.r * GRIP, (ball.x - last) * d + GRIP_EASE * abs(x - last))
+        ball.held, ball.t = True, t_ms
+        ball.vx = d * max(0.0, min(ROLL_MAX_PX_S * cap.scale, push.vx * d))
+        to = x + d * off
+        if (to - ball.x) * d > 0.0:
+            self._rolled(cap, push, ball, self._roll_to(cap, ball, to), d, t_ms)
+        return True
+
+    def _rolled(self, cap: Cap, push: _Push, ball: Ball, ate: float, d: int, t_ms: float) -> None:
+        """The hand rolled a ball on and it took ``ate`` in: what that does to its neighbours."""
+        ball.melts_ms = None                 # yours now, whoever started it
+        self._shove(cap, t_ms, ball)
+        if ate > _EPS and push.since_crumb >= CRUMB_EVERY_PX * cap.scale:
+            push.since_crumb = 0.0
+            self._crumb(cap, ball, d, t_ms)
+        self._tip(cap, t_ms)
+
+    def _crumb(self, cap: Cap, ball: Ball, d: int, t_ms: float) -> None:
+        """A bit of the snow the ball just took in breaks off instead, thrown a little ahead."""
+        r, s = self.rng, cap.scale
+        size = r.uniform(*CRUMB_PX) * s
+        mass = min(math.pi * size * size / 4.0, ball.mass * 0.02)
+        ball.mass -= mass
+        self._air(Chunk(self._next_id, ball.x + d * ball.r * r.uniform(0.5, 0.9),
+                        min(ball.y, cap.top - REST_PX * s), d * r.uniform(40.0, 160.0) * s,
+                        -r.uniform(80.0, 200.0) * s, mass, size, s, t_ms, cap.hwnd, False, "lump",
+                        self._new_stroke(), mode="crumb"), t_ms)
+
+    def _air(self, chunk: Chunk, now_ms: float) -> None:
+        """Put a chunk made outside :meth:`_spawn` in the air."""
+        self._next_id += 1
+        if self._last_step is None or not self.chunks:
+            self._last_step = now_ms
+        chunk.monitor = self._monitor_of(chunk.x, chunk.y)
+        self.chunks.append(chunk)
+        self._enforce_budget(self._pending)
+
+    def _cut(self, cap: Cap, x: float, d: int, start: float, behind: float,
+             room: float, slope: float = PLOUGH_SLOPE) -> tuple[dict[int, float], float]:
+        """Cut the pile down in front of something at ``x`` going ``d``: to its ``rest_px`` from
+        ``behind`` px back up to ``start`` px ahead, then along a face rising at ``slope``.
+        Takes at most ``room`` px^2, evenly less of everything if there is more. Returns the px
+        taken per column, and the mass."""
+        s = cap.scale
+        rest = cap.rest_px
+        far = max(0.0, start) + cap.max_px / slope
+        a, b = sorted((x - d * behind, x + d * far))
+        take: dict[int, float] = {}
+        for i in range(max(0, math.floor((a - cap.x0) / cap.col)),
+                       min(cap.n, math.ceil((b - cap.x0) / cap.col))):
+            cx = cap.column_center(i)
+            ahead = (cx - x) * d
+            if ahead < -behind or not cap.visible(cx):
+                continue
+            over = cap.heights[i] - rest - slope * max(0.0, ahead - start)
+            if over > _EPS:
+                take[i] = over
+        mass = sum(take.values()) * cap.col
+        if mass <= _EPS or room <= _EPS:
+            return {}, 0.0
+        if mass > room:
+            take = {i: v * room / mass for i, v in take.items()}
+            mass = room
+        for i, v in take.items():
+            cap.heights[i] -= v
+        cap.touch(min(take), max(take))
+        self._pending.caps.add(cap.hwnd)
+        return take, mass
+
+    def _loosen(self, cap: Cap, t_ms: float) -> None:
+        """Icicles whose overhang was just pushed away fall."""
+        loose = [ic for ic in cap.icicles if ic.length > _EPS
+                 and cap.heights[ic.column] < ICICLE_SUPPORT_PX * cap.scale]
+        if loose:
+            self._snap_icicles(cap, loose, t_ms, (0.0, 0.0), "drop", self._new_stroke())
+
+    def _plough(self, cap: Cap, push: _Push, last: float, x: float, t_ms: float) -> bool:
+        """No ball yet: move the snow the hand went through into a heap ahead of it, and roll the
+        heap into a ball once there is enough. What finds no room ahead stays where it was, but at
+        the end of the pile it is pushed off."""
+        s, d = cap.scale, push.dir
+        if push.before is None:
+            push.before = list(cap.heights)
+        push.ploughed += abs(x - last)
+        take, mass = self._cut(cap, x, d, PLOUGH_AHEAD_PX * s, abs(x - last), math.inf)
+        if mass <= _EPS:
+            return False
+        reach = HEAP_REACH_PX * s
+        limit = cap.max_px
+        near = (PLOUGH_AHEAD_PX + 3.0) * s
+        weight = {}
+        for i in range(cap.n):
+            ahead = (cap.column_center(i) - x) * d
+            if near <= ahead < reach and cap.visible(cap.column_center(i)):
+                weight[i] = 1.0 - ahead / reach
+        left = mass
+        while left > _EPS:
+            room = {i: (limit - cap.heights[i]) * cap.col for i in weight
+                    if cap.heights[i] < limit - _EPS}
+            if not room:
+                break
+            total, share = sum(weight[i] for i in room), left
+            for i, free in room.items():
+                give = min(free, share * weight[i] / total)
+                cap.heights[i] += give / cap.col
+                left -= give
+        if weight:
+            cap.touch(min(weight), max(weight))
+        if left > _EPS:
+            end = cap.x1 if d > 0 else cap.x0
+            if (not cap.ground and (end - x) * d < reach
+                    and left >= TYPICAL_CHUNK_MASS * s * s / 4.0):
+                size = max(CHUNK_PX[0] * s, min(CHUNK_PX[1] * s, 2 * math.sqrt(left / math.pi)))
+                self._air(Chunk(self._next_id, end, cap.top - size / 2.0,
+                                d * TIP_MIN_PX_S * s, 0.0, left, size, s, t_ms, cap.hwnd, False,
+                                "lump", self._new_stroke(), mode="push"), t_ms)
+            else:
+                back = left / mass
+                for i, v in take.items():
+                    give = min(v * back, limit - cap.heights[i])
+                    cap.heights[i] += give
+                    left -= give * cap.col
+                for i in take if left > _EPS else ():   # a column the heap has filled since
+                    give = min(left / cap.col, limit - cap.heights[i])
+                    cap.heights[i] += give
+                    left -= give * cap.col
+        heap = {i: cap.heights[i] - push.before[i] for i in range(cap.n)
+                if (cap.column_center(i) - x) * d > 0.0
+                and cap.heights[i] > push.before[i] + _EPS}
+        gathered = sum(heap.values()) * cap.col
+        r = BALL_MIN_PX * s / 2.0
+        if (gathered >= ball_mass(r, s) and push.ploughed >= PLOUGH_MIN_PX * s
+                and len(self.balls_on(cap.hwnd)) < MAX_BALLS
+                and not self._at_feet(cap, x + d * r * GRIP, r)):
+            for i in heap:
+                cap.heights[i] = push.before[i]
+            push.before, push.ploughed = None, 0.0
+            ball = Ball(x + d * r * GRIP, 0.0, ball_radius(gathered, s), 0.0, push.vx, cap.hwnd,
+                        gathered, self._next_id, s, True, self._next_id, t_ms)
+            self._next_id += 1
+            self.balls.append(ball)
+            # The last of the snow between the hand and the ball's middle goes into it too, or it
+            # would be left standing as a spike.
+            _took, more = self._cut(cap, ball.x, d, 0.0, ball.x * d - x * d + near, math.inf)
+            ball.mass += more
+            ball.r = ball_radius(ball.mass, s)
+            self._place(cap, ball, 1.0)
+            self._pending.balls_moved.add(cap.hwnd)
+            self._shove(cap, t_ms, ball)
+            self._tip(cap, t_ms)
+        self._unsettle(cap, t_ms)
+        self._loosen(cap, t_ms)
+        return True
+
+    def _kick(self, cap: Cap, a: tuple[float, float], b: tuple[float, float], vx: float,
+              t_ms: float) -> bool:
+        """A swipe through a ball sends it rolling."""
+        hit = False
+        top = ROLL_MAX_PX_S * cap.scale
+        for ball in self.balls_on(cap.hwnd):
+            if not (min(a[0], b[0]) - ball.r <= ball.x <= max(a[0], b[0]) + ball.r
+                    and cap.visible(ball.x)):
+                continue
+            y = _y_on_segment(a, b, min(max(ball.x, min(a[0], b[0])), max(a[0], b[0])))
+            man = self._man_on(ball)
+            high = ball.y - ball.r if man is None else man.head_y - man.r
+            if not high <= y <= cap.top + BRUSH_REACH_PX * cap.scale:
+                continue
+            speed = max(-top, min(top, vx * 1000.0 * KICK))
+            if ball.vx * speed <= 0.0 or abs(speed) > abs(ball.vx):
+                if ball.vx == 0.0:
+                    ball.t = t_ms
+                ball.vx = speed
+            ball.held = False
+            hit = True
+        return hit
+
+    # --- balls on a pile ---------------------------------------------------------------------
+
+    def _roll_to(self, cap: Cap, ball: Ball, x: float) -> float:
+        """Roll a ball to ``x``, turning it by the distance and taking the snow in its way in, up
+        to ``BALL_MAX_PX``. A small ball rides on the ramp it cuts and a bigger one sinks through
+        to the rest it leaves (``LOW_BALL_PX``). Stops at Nib's feet. Returns the mass it took."""
+        s = cap.scale
+        x = self._stop_at_feet(cap, ball, self._stop_at_wall(cap, ball, x))
+        dx = x - ball.x
+        if abs(dx) < _EPS:
+            return 0.0
+        man = self._man_on(ball)
+        if man is not None:
+            self._topple(man, ball.vx or math.copysign(TIP_MIN_PX_S * s, dx), ball.t)
+        d = 1 if dx > 0 else -1
+        ball.x = x
+        ball.angle = (ball.angle + dx / ball.r) % math.tau
+        big = BALL_MAX_PX * s / 2.0
+        low = min(1.0, max(0.0, (2.0 * ball.r / s - BALL_MIN_PX) / (LOW_BALL_PX - BALL_MIN_PX)))
+        start = ball.r * (1.05 * low - 0.5)
+        _take, mass = self._cut(cap, x, d, start, abs(dx) - min(0.0, start),
+                                ball_mass(big, s) - ball.mass,
+                                RAMP_SLOPE + (PLOUGH_SLOPE - RAMP_SLOPE) * low)
+        if mass > _EPS:
+            ball.mass += mass
+            ball.r = min(big, ball_radius(ball.mass, s))
+            self._unsettle(cap, ball.t)
+            self._loosen(cap, ball.t)
+        self._place(cap, ball, min(1.0, abs(dx) / ball.r))
+        self._pending.balls_moved.add(cap.hwnd)
+        return mass
+
+    def _support(self, cap: Cap, ball: Ball) -> float:
+        """The y of a ball's middle when it lies on the snow under it: as low as a disc goes
+        before it touches a column, and ``BALL_SINK`` deeper, but never into the window."""
+        y = cap.top - ball.r
+        i0 = max(0, math.floor((ball.x - ball.r - cap.x0) / cap.col))
+        i1 = min(cap.n, math.ceil((ball.x + ball.r - cap.x0) / cap.col))
+        lowest = y
+        for i in range(i0, i1):
+            dx = abs(cap.column_center(i) - ball.x)
+            if dx < ball.r:
+                lowest = min(lowest, cap.top - cap.heights[i] - math.sqrt(ball.r ** 2 - dx * dx))
+        return min(y, lowest + BALL_SINK * ball.r)
+
+    def _place(self, cap: Cap, ball: Ball, share: float) -> None:
+        """Move a ball ``share`` of the way up or down to where the snow puts it."""
+        if cap.ground:         # it may have grown up against the side of the screen
+            ball.x = max(cap.rect[0] + ball.r, min(cap.rect[2] - ball.r, ball.x))
+        want = self._support(cap, ball)
+        if share >= 1.0 or abs(want - ball.y) <= SETTLED_PX * cap.scale:
+            ball.y, ball.settled = want, True
+        else:
+            ball.y = min(ball.y + (want - ball.y) * share, cap.top - ball.r)
+            ball.settled = False
+
+    def _rest_balls(self, cap: Cap) -> None:
+        """The snow under resting balls changed a little, with no timer to settle them by."""
+        for ball in self.balls_on(cap.hwnd):
+            self._place(cap, ball, 1.0)
+
+    def _unsettle(self, cap: Cap, now_ms: float) -> None:
+        """The snow changed: any ball no longer lying on it sinks or climbs over the next steps."""
+        for ball in self.balls_on(cap.hwnd):
+            if ball.settled and abs(self._support(cap, ball) - ball.y) > SETTLED_PX * cap.scale:
+                if not ball.moving:
+                    ball.t = now_ms
+                ball.settled = False
+
+    def _feet(self, cap: Cap) -> tuple[float, float] | None:
+        """Where Nib's feet are on this pile's line, if they are: where the app says he stands
+        (:meth:`set_dent`), or the middle of his rectangle while he is on the taskbar in front of
+        it."""
+        return cap.dent if cap.dent is not None else self._stands(cap)
+
+    def _stands(self, cap: Cap) -> tuple[float, float] | None:
+        if self.nib is None:
+            return None
+        left, top, right, bottom = self.nib
+        if not top + NIB_FEET_FROM * (bottom - top) <= cap.top <= bottom + 2:
+            return None
+        return (left + NIB_FEET[0] * (right - left), left + NIB_FEET[1] * (right - left))
+
+    def feet_on(self, hwnd: int) -> tuple[float, float] | None:
+        """The span of pile ``hwnd`` Nib's feet are on, going by his rectangle alone."""
+        cap = self.caps.get(hwnd)
+        return self._stands(cap) if cap is not None else None
+
+    def _at_feet(self, cap: Cap, x: float, r: float) -> bool:
+        """Would a ball at ``x`` be where Nib stands?"""
+        feet = self._feet(cap)
+        return feet is not None and feet[0] - r < x < feet[1] + r
+
+    def _stop_at_feet(self, cap: Cap, ball: Ball, x: float) -> float:
+        """Nib's feet stop a ball rolling into them, which is news for him (once per contact);
+        one he came down on may still roll away."""
+        feet = self._feet(cap)
+        if feet is None:
+            ball.at_nib = False
+            return x
+        # A ball that touches him may still have grown a little: it stays where it is.
+        left = max(ball.x, feet[0] - ball.r)
+        right = min(ball.x, feet[1] + ball.r)
+        if ball.x <= feet[0] and x > left:
+            x = left
+        elif ball.x >= feet[1] and x < right:
+            x = right
+        else:
+            if max(feet[0] - x, x - feet[1]) - ball.r > NIB_CLEAR_PX * cap.scale:
+                ball.at_nib = False
+            return x
+        ball.vx, ball.held = 0.0, False
+        if not ball.at_nib:
+            ball.at_nib = True
+            self._pending.landed.append(Landing("nib", x, ball.y, ball.mass, "ball", cap.hwnd,
+                                                "roll", ball.id))
+        return x
+
+    def _stop_at_wall(self, cap: Cap, ball: Ball, x: float) -> float:
+        """The ground ends at the sides of the screen, and so does a ball rolling along it."""
+        lo, hi = cap.rect[0] + ball.r, cap.rect[2] - ball.r
+        if not cap.ground or lo <= x <= hi:
+            return x
+        if ball.vx * (x - ball.x) > 0.0:
+            ball.vx = 0.0 if ball.held else -WALL_BOUNCE * ball.vx
+        return max(lo, min(hi, x))
+
+    # --- what Nib does with them, and snowmen (R4) --------------------------------------------
+
+    def kick(self, ball_id: int, direction: int, now_ms: float) -> bool:
+        """Nib kicks a ball lying on a pile (``Landing.ball``) off to the right (``direction``
+        above 0) or the left. Returns whether there was one he could be seen to kick."""
+        ball = next((b for b in self.balls if b.id == ball_id), None)
+        if ball is None or not direction:
+            return False
+        cap = self.caps[ball.hwnd]
+        if not cap.visible(ball.x) or self._monitor_of_edge(cap.rect) in self.fullscreen:
+            return False
+        if self._pushing is not None and self._pushing.hwnd == ball.hwnd:
+            self._end_push()                 # he takes it off the hand that rolled it to him
+        if not ball.moving:
+            ball.t = now_ms
+        ball.held, ball.vx = False, math.copysign(NIB_KICK_PX_S * cap.scale, direction)
+        return True
+
+    def nib_push(self, hwnd: int, x: float, direction: int, now_ms: float) -> bool:
+        """Nib, standing at ``x`` on pile ``hwnd`` (a window's handle or :func:`ground_key`), sends
+        a small ball rolling off from his feet, made of the snow just ahead of them. Returns
+        False, and nothing happens, when there is no room, too little snow or nothing to see."""
+        cap = self.caps.get(hwnd)
+        if (cap is None or not direction or len(self.balls_on(hwnd)) >= MAX_BALLS
+                or self._monitor_of_edge(cap.rect) in self.fullscreen):
+            return False
+        s, d = cap.scale, 1 if direction > 0 else -1
+        feet = self._feet(cap)
+        edge = x if feet is None else feet[1] if d > 0 else feet[0]
+        r = NIB_BALL_PX * s / 2.0
+        at, to = edge + d * r, edge + d * (2.0 * r + NIB_BALL_ROOM_PX * s)
+        if (not cap.rect[0] <= min(at, to) <= max(at, to) <= cap.rect[2]
+                or not cap.visible(at) or not cap.visible(to)
+                or any(b.x - b.r < max(at - r, to) and b.x + b.r > min(at + r, to)
+                       for b in self.balls_on(hwnd))):
+            return False
+        over = {}
+        for i in range(cap.n):
+            cx = cap.column_center(i)
+            if (0.0 <= (cx - edge) * d < NIB_BALL_REACH_PX * s and cap.visible(cx)
+                    and cap.heights[i] > cap.rest_px + _EPS):
+                over[i] = cap.heights[i] - cap.rest_px
+        have, need = sum(over.values()) * cap.col, ball_mass(r, s)
+        if have < need:
+            return False
+        for i, v in over.items():
+            cap.heights[i] -= v * need / have
+        cap.touch(min(over), max(over))
+        self._pending.caps.add(cap.hwnd)
+        ball = Ball(at, 0.0, r, 0.0, d * NIB_ROLL_PX_S * s, cap.hwnd, need, self._next_id, s,
+                    id=self._next_id, t=now_ms, at_nib=True, melts_ms=now_ms + NIB_BALL_MS)
+        self._next_id += 1
+        self.balls.append(ball)
+        self._place(cap, ball, 1.0)
+        self._pending.balls_moved.add(cap.hwnd)
+        self._unsettle(cap, now_ms)
+        self._loosen(cap, now_ms)
+        return True
+
+    def _man_on(self, ball: Ball) -> Snowman | None:
+        return next((man for man in self.snowmen if man.body is ball), None)
+
+    def _set_on(self, head: Chunk, now_ms: float) -> bool:
+        """A ball let go of gently: if it was held right on top of one at rest, it stays there."""
+        for ball in self.balls:
+            cap = self.caps[ball.hwnd]
+            gap = (ball.y - ball.r) - (head.y + head.r)
+            if (abs(head.x - ball.x) > SET_DOWN_W * ball.r or head.r > 1.02 * ball.r
+                    or not -1.5 * head.r <= gap <= SET_DOWN_PX * ball.scale or ball.moving
+                    or not cap.visible(ball.x) or self._man_on(ball) is not None):
+                continue
+            self.ball, self._ball_samples = None, []
+            ball.melts_ms = None             # it lasts as long as he does now
+            self.snowmen.append(Snowman(ball, head.r, head.mass, head.seed, head.id, now_ms,
+                                        head.roller))
+            self._pending.balls_moved.add(cap.hwnd)
+            self._pending.snowman = True
+            self._refit(cap.hwnd)
+            return True
+        return False
+
+    def _refit(self, hwnd: int) -> None:
+        """Make the pile's extent as tall as the tallest snowman on it needs."""
+        cap = self.caps.get(hwnd)
+        if cap is None:
+            return
+        room = max((2.0 * man.r for man in self.snowmen if man.key == hwnd), default=0.0)
+        if room != cap.headroom:
+            cap.headroom = room
+            self._pending.caps.add(hwnd)
+            self._pending.moved.add(hwnd)
+
+    def _take_apart(self, man: Snowman) -> None:
+        self.snowmen.remove(man)
+        self._pending.balls_moved.add(man.key)
+        self._refit(man.key)
+
+    def _topple(self, man: Snowman, vx: float, now_ms: float) -> None:
+        """The head comes off, going the way he was hit; the body is a ball like any other."""
+        self._take_apart(man)
+        s = man.body.scale
+        self._air(Chunk(self._next_id, man.x, man.head_y, vx, -TIP_MIN_PX_S * s, man.mass,
+                        2.0 * man.r, s, now_ms, man.key, True, "ball", self._new_stroke(),
+                        mode="topple", r=man.r, spin=vx / man.r, seed=man.seed,
+                        roller=man.roller), now_ms)
+
+    def _forget(self, ball: Ball) -> None:
+        """A ball, and any head on it, simply goes."""
+        man = self._man_on(ball)
+        if man is not None:
+            self._take_apart(man)
+            self.ledger["vanished"] += man.mass
+        self.balls.remove(ball)
+        self.ledger["vanished"] += ball.mass
+
+    def _melt(self, now_ms: float) -> set[int]:
+        """Snowmen towards the end of their hour shrink, and at the end of it go; so do the balls
+        Nib rolled and nobody touched since. Returns the piles they are on."""
+        changed: set[int] = set()
+        for man in list(self.snowmen):
+            age = now_ms - man.born_ms
+            if age < 0:
+                man.born_ms = now_ms             # the clock was put back
+                continue
+            if age >= SNOWMAN_MS:
+                self._forget(man.body)
+                changed.add(man.key)
+                continue
+            if self._shrink(man, age - (SNOWMAN_MS - MELT_MS), (man, man.body)):
+                self._place(self.caps[man.key], man.body, 1.0)
+                changed.add(man.key)
+        for ball in [b for b in self.balls if b.melts_ms is not None and not b.moving]:
+            ball.melts_ms = min(ball.melts_ms, now_ms + NIB_BALL_MS)   # the clock was put back
+            if now_ms - ball.melts_ms >= MELT_MS:
+                self._forget(ball)
+                changed.add(ball.hwnd)
+            elif self._shrink(ball, now_ms - ball.melts_ms, (ball,)):
+                self._place(self.caps[ball.hwnd], ball, 1.0)
+                changed.add(ball.hwnd)
+        return changed
+
+    def _shrink(self, what: Snowman | Ball, melting_ms: float, parts: tuple) -> bool:
+        """Take the melting steps ``what`` is due after ``melting_ms`` of it. Returns whether
+        there were any."""
+        due = int(melting_ms * (MELT_STEPS + 1) / MELT_MS)
+        if due <= what.melted:
+            return False
+        for part in parts:
+            k = MELT_SHRINK ** (due - what.melted)
+            self.ledger["vanished"] += part.mass * (1.0 - k ** 3)
+            part.mass, part.r = part.mass * k ** 3, part.r * k
+        what.melted = due
+        return True
+
+    def _shove(self, cap: Cap, now_ms: float, held: Ball | None = None) -> None:
+        """Balls push balls. The one in hand gives way to nobody, so it is worked outwards from;
+        between free ones the heavier gives way less, and they go on at about a common speed."""
+        row = sorted(self.balls_on(cap.hwnd), key=lambda ball: ball.x)
+        if len(row) < 2:
+            return
+        at = row.index(held) if held in row else -1
+        pairs = [(k, k + 1) for k in range(len(row) - 1)]
+        if at >= 0:
+            pairs = pairs[at:] + pairs[:at][::-1]
+        for _ in range(1 if at >= 0 else 2):
+            for i, j in pairs:
+                a, b = row[i], row[j]
+                over = _touching(a, b) - (b.x - a.x)
+                if over <= _EPS:
+                    continue
+                for ball in (a, b):
+                    if not ball.moving:
+                        ball.t = now_ms
+                total = a.mass + b.mass
+                share = a.mass / total               # how much of the overlap ``b`` makes up
+                if at >= 0:
+                    share = 1.0 if i >= at else 0.0
+                if a.vx > b.vx:                      # closing: one mostly inelastic bump
+                    common = (a.mass * a.vx + b.mass * b.vx) / total
+                    kick = BALL_BOUNCE * (a.vx - b.vx)
+                    if at >= 0:
+                        if i >= at:
+                            b.vx = a.vx
+                        else:
+                            a.vx = b.vx
+                    else:
+                        a.vx = common - kick * b.mass / total
+                        b.vx = common + kick * a.mass / total
+                self._roll_to(cap, b, b.x + over * share)
+                if at < 0:                           # ``b`` may be up against Nib's feet
+                    share = max(0.0, over - _touching(a, b) + (b.x - a.x)) / over
+                self._roll_to(cap, a, a.x - over * (1.0 - share))
+                if at < 0:                           # ...or ``a``
+                    self._roll_to(cap, b, max(b.x, a.x + _touching(a, b)))
+        if at >= 0 and (cap.ground or self._feet(cap) is not None):
+            # A row pushed up against Nib's feet, or the side of the screen, stops, the hand's own
+            # ball included.
+            for i, j in pairs[::-1]:
+                a, b = row[i], row[j]
+                over = _touching(a, b) - (b.x - a.x)
+                if over > _EPS:
+                    back = a if i >= at else b
+                    self._roll_to(cap, back, back.x - over if back is a else back.x + over)
+                    back.vx = 0.0
+
+    def _tip(self, cap: Cap, now_ms: float) -> None:
+        """Balls whose middle has passed the window's side fall off it."""
+        left, _top, right, _bottom = cap.rect
+        s = cap.scale
+        for ball in self.balls_on(cap.hwnd):
+            d = 1 if ball.x > right + TIP_PX * s else -1 if ball.x < left - TIP_PX * s else 0
+            if d:
+                if not cap.visible(ball.x):
+                    # Behind another window: it would fall in front of it, out of nowhere.
+                    self._forget(ball)
+                    self._pending.balls_moved.add(cap.hwnd)
+                    continue
+                speed = max(TIP_MIN_PX_S * s, min(ROLL_MAX_PX_S * s, ball.vx * d))
+                self._ball_falls(ball, d * speed, now_ms, "push")
+
+    def _ball_falls(self, ball: Ball, vx: float, now_ms: float, mode: str) -> None:
+        man = self._man_on(ball)
+        if man is not None:
+            self._topple(man, vx, now_ms)
+        self.balls.remove(ball)
+        self._pending.balls_moved.add(ball.hwnd)
+        self._air(Chunk(self._next_id, ball.x, ball.y, vx, 0.0, ball.mass, 2.0 * ball.r,
+                        ball.scale, now_ms, ball.hwnd, False, "ball", self._new_stroke(),
+                        mode=mode, r=ball.r, angle=ball.angle, spin=vx / ball.r, seed=ball.seed,
+                        roller=True), now_ms)
+
+    def _drop_balls(self, cap: Cap, now_ms: float) -> int:
+        """The pile's window went: the balls you could see fall. The rest go with the cap."""
+        made = 0
+        for ball in self.balls_on(cap.hwnd):
+            if cap.visible(ball.x):
+                self._ball_falls(ball, 0.0, now_ms, "drop")
+                made += 1
+        return made
+
+    def _ball_lands(self, c: Chunk, cap: Cap, now_ms: float) -> bool:
+        """A falling ball came down on a pile: it lies there, a ball still, if there is room."""
+        there = self.balls_on(cap.hwnd)
+        left, _top, right, _bottom = cap.rect
+        # Its size goes by the pile's scale: the same ball, on a monitor with another DPI.
+        r = c.r if cap.scale == c.scale else min(BALL_MAX_PX * cap.scale / 2.0,
+                                                 ball_radius(c.mass, cap.scale))
+        x = c.x if not cap.ground else max(left + r, min(right - r, c.x))
+        ball = Ball(x, min(c.y, cap.top - r), r, c.angle, 0.6 * c.vx, cap.hwnd, c.mass, c.seed,
+                    cap.scale, id=c.id, t=now_ms, settled=False)
+        if (len(there) >= MAX_BALLS or not left <= c.x <= right or self._at_feet(cap, x, r)
+                or any(abs(o.x - x) < _touching(o, ball) for o in there)):
+            return False
+        self._remove(c)
+        self.balls.append(ball)
+        return True
+
+    def _burst(self, c: Chunk, now_ms: float) -> None:
+        """A ball that came down where it cannot lie breaks into lumps, which hop and then land
+        like any others: they carry its snow, so it is they that are reported and booked."""
+        self._remove(c)
+        r, s = self.rng, c.scale
+        n = max(3, min(BURST_CHUNKS, math.ceil(c.mass / (TYPICAL_CHUNK_MASS * s * s))))
+        size = max(CHUNK_PX[0] * s, min(CHUNK_PX[1] * s, 2.0 * c.r / math.sqrt(n)))
+        group = self._new_stroke()
+        for k in range(n):
+            side = 2.0 * (k + 0.5) / n - 1.0
+            self._air(Chunk(self._next_id, c.x + side * c.r * 0.8, c.y + r.uniform(-0.4, 0.4) * c.r,
+                            c.vx * 0.4 + (side + r.uniform(-0.3, 0.3)) * BURST_PX_S * s,
+                            -r.uniform(0.3, 1.2) * BURST_PX_S * s, c.mass / n,
+                            size * r.uniform(0.7, 1.1), s, now_ms, 0, True, "lump", group,
+                            mode="burst"), now_ms)
+
+    def _roll(self, now_ms: float) -> None:
+        """Move every ball that moves on to ``now_ms``. Each keeps its own clock (``Ball.t``),
+        because the hand moves the ball it has between two steps."""
+        if not self.rolling:
+            return
+        piles: set[int] = set()
+        for ball in list(self.balls):
+            if not ball.moving:
+                continue
+            cap = self.caps[ball.hwnd]
+            piles.add(ball.hwnd)
+            dt = max(0.0, min(float(MAX_STEP_MS), now_ms - ball.t)) / 1000.0
+            if ball.held and 0.0 <= now_ms - ball.t <= HOLD_MS:
+                continue                      # the hand is moving it
+            ball.held, ball.t = False, now_ms
+            if self._pushing is not None and self._pushing.ball is ball:
+                ball.vx = self._pushing.vx = 0.0     # held still under the hand, not let go of
+            if ball.vx != 0.0:
+                s = cap.scale
+                slow = ROLL_FRICTION_PX_S2 * s * dt
+                speed = max(0.0, abs(ball.vx) - slow)
+                to = ball.x + math.copysign((abs(ball.vx) + speed) / 2.0 * dt, ball.vx)
+                ball.vx = math.copysign(speed, ball.vx) if speed > ROLL_STOP_PX_S * s else 0.0
+                self._roll_to(cap, ball, to)
+            if not ball.settled:
+                self._place(cap, ball, 1.0 - math.exp(-dt * 1000.0 / SETTLE_MS))
+                self._pending.balls_moved.add(cap.hwnd)
+        for hwnd in piles:
+            cap = self.caps[hwnd]
+            held = next((ball for ball in self.balls_on(hwnd) if ball.held), None)
+            self._shove(cap, now_ms, held)
+            self._tip(cap, now_ms)
+
     # --- releasing snow into the air ---------------------------------------------------------
 
     def _release(self, cap: Cap, keeps: dict[int, float], now_ms: float,
@@ -1276,7 +2501,8 @@ class SnowField:
             cap.heights[i] = k
         if not removed:
             return 0
-        cap.version += 1
+        cap.touch(removed[0][0], removed[-1][0])
+        self._unsettle(cap, now_ms)
         self._pending.caps.add(cap.hwnd)
         total = sum(m for _i, m, _y in removed)
         n = max(1, min(MAX_PER_RELEASE, math.ceil(total / (TYPICAL_CHUNK_MASS * cap.scale ** 2))))
@@ -1308,9 +2534,9 @@ class SnowField:
             self._spawn(cap, ic.x, cap.top + ic.length / 2.0, ic.mass, now_ms, velocity, mode,
                         False, group, "shard")
             ic.length = 0.0
+            cap.touch(ic.column, ic.column)
             made += 1
         if made:
-            cap.version += 1
             self._pending.caps.add(cap.hwnd)
         return made
 
@@ -1349,13 +2575,25 @@ class SnowField:
         """True while anything is in the air: run the animation timer only then."""
         return bool(self.chunks)
 
+    @property
+    def rolling(self) -> bool:
+        """True while any ball is pushed, rolls or settles: the animation timer is needed then
+        too. Balls at rest need none."""
+        return any(ball.moving for ball in self.balls)
+
     @staticmethod
     def frame_ms(on_battery: bool = False) -> int:
         return 1000 // (FPS_BATTERY if on_battery else FPS)
 
     @property
     def mass_in_caps(self) -> float:
-        return sum(cap.mass for cap in self.caps.values())
+        """The snow on the windows: the piles and the balls lying on them."""
+        return sum(cap.mass for cap in self.caps.values()) + self.mass_in_balls
+
+    @property
+    def mass_in_balls(self) -> float:
+        return (sum(ball.mass for ball in self.balls)
+                + sum(man.mass for man in self.snowmen))
 
     @property
     def mass_in_air(self) -> float:
@@ -1363,11 +2601,14 @@ class SnowField:
         return sum(c.mass for c in self.chunks) + held
 
     def step(self, now_ms: float, pointer: tuple[float, float] | None = None) -> Changes:
-        """Advance the airborne snow to ``now_ms`` (feeding one pointer sample first, if given);
-        return what changed since the last call. Empty, and falsy, when nothing moved."""
+        """Advance the airborne snow and the balls to ``now_ms`` (feeding one pointer sample
+        first, if given); return what changed since the last call. Empty, and falsy, when
+        nothing moved."""
         if pointer is not None:
             self.pointer(pointer[0], pointer[1], now_ms)
+        self._roll(now_ms)
         out, self._pending = self._pending, Changes()
+        out.balls_moved.intersection_update(self.caps)
         out.caps.intersection_update(self.caps)   # belt and braces: remove_cap sees to it
         out.moved.intersection_update(self.caps)
         if not self.chunks:
@@ -1421,12 +2662,22 @@ class SnowField:
         c.vx *= math.exp(-(SNOWBALL_DRAG if c.kind == "ball" else AIR_DRAG) * dt)
         c.x += c.vx * dt
         c.y += c.vy * dt
+        c.angle += c.spin * dt
         c.monitor = self._monitor_of(c.x, c.y)
         if (not c.misses_nib and self.nib is not None
                 and _segment_hits_rect((x0, y0), (c.x, c.y), self.nib, c.size / 2.0)):
             self._land(c, "nib", out)
             return
-        if c.vy > 0 and self._land_on_cap(c, y0, out):
+        if c.kind == "ball" and c.mode == "throw":
+            for man in self.snowmen:
+                if (self.caps[man.key].visible(man.x)
+                        and _segment_hits_rect((x0, y0), (c.x, c.y), man.rect(), c.r)):
+                    man.body.t = now_ms              # a hit: he loses his head, and rolls
+                    man.body.vx = max(-1.0, min(1.0, c.vx / (600.0 * s))) * 150.0 * s
+                    self._topple(man, c.vx * 0.4, now_ms)
+                    self._burst(c, now_ms)
+                    return
+        if c.vy > 0 and self._land_on_cap(c, y0, now_ms, out):
             return
         if c.monitor < 0:
             self._land(c, "floor", out)   # off every screen: gone
@@ -1437,12 +2688,16 @@ class SnowField:
         r, floor = c.size / 2.0, self.floors[c.monitor]
         if y0 + r < floor <= c.y + r and not self._continues_below(c.monitor, floor, c.x):
             c.y = floor - r
-            self._land(c, "floor", out)
+            if c.roller:
+                self._burst(c, now_ms)
+            else:
+                self._land(c, "floor", out)
 
-    def _land_on_cap(self, c: Chunk, y_before: float, out: Changes) -> bool:
-        """A falling chunk whose bottom crossed a cap's surface this substep settles into it."""
+    def _land_on_cap(self, c: Chunk, y_before: float, now_ms: float, out: Changes) -> bool:
+        """A falling chunk whose bottom crossed a cap's surface this substep settles into it. A
+        rolled ball stays a ball there if there is room, and bursts if there is not."""
         best: tuple[float, Cap, int] | None = None
-        sink = c.size / 4.0
+        sink = c.r * (1.0 - BALL_SINK) if c.roller else c.size / 4.0
         for cap in self.caps.values():
             if cap.hwnd == c.source and not c.lands_on_source:
                 continue
@@ -1455,25 +2710,40 @@ class SnowField:
         if best is None:
             return False
         surface, cap, i = best
-        if not self._deposit(cap, i, c.mass):
+        if c.roller:
+            c.y = surface - sink
+            if self._ball_lands(c, cap, now_ms):
+                out.balls_moved.add(cap.hwnd)
+                out.landed.append(Landing("cap", c.x, surface, c.mass, c.kind, cap.hwnd, c.mode))
+            else:
+                self._burst(c, now_ms)
+            return True
+        spread = GROUND_SPREAD_COLS if cap.ground else 2
+        if not self._deposit(cap, i, c.mass, spread):
             return False   # no room left on that pile: it keeps falling past
         c.y = surface - sink
         self._remove(c)
         out.landed.append(Landing("cap", c.x, surface, c.mass, c.kind, cap.hwnd, c.mode))
-        cap.version += 1
+        cap.touch(i - spread, i + spread)
+        self._unsettle(cap, now_ms)
         out.caps.add(cap.hwnd)
         return True
 
-    def _deposit(self, cap: Cap, i: int, mass: float) -> bool:
+    def _deposit(self, cap: Cap, i: int, mass: float, spread: int = 2) -> bool:
         """Spread ``mass`` over the columns around ``i`` (a little mound, 1-2-3-2-1), never past
-        ``CAP_MAX_PX``. False, and nothing changed, if there is not room for all of it."""
-        cols = [j for j in range(i - 2, i + 3)
+        the pile's ``max_px``. False, and nothing changed, if there is not room for all of it -
+        but the ground takes what it has room for, and the rest is gone."""
+        cols = [j for j in range(i - spread, i + spread + 1)
                 if 0 <= j < cap.n and cap.visible(cap.column_center(j))]
-        limit = CAP_MAX_PX * cap.scale
+        limit = cap.max_px
         room = {j: max(0.0, limit - cap.heights[j]) * cap.col for j in cols}
-        if sum(room.values()) < mass - _EPS:
-            return False
-        weight = {j: 3 - abs(j - i) for j in cols}
+        free = sum(room.values())
+        if free < mass - _EPS:
+            if not cap.ground or free <= _EPS:
+                return False
+            self.ledger["floor"] += mass - free
+            mass = free
+        weight = {j: spread + 1 - abs(j - i) for j in cols}
         left = mass
         while left > _EPS:
             open_cols = [j for j in cols if room[j] > _EPS]
@@ -1579,6 +2849,14 @@ def _chunk_rect(c: Chunk) -> Rect:
     r = c.size / 2.0
     return (math.floor(c.x - r) - 1, math.floor(c.y - r) - 1,
             math.ceil(c.x + r) + 1, math.ceil(c.y + r) + 1)
+
+
+def _touching(a: Ball, b: Ball) -> float:
+    """How far apart the middles of two balls are, sideways, when they just touch: a small one
+    tucks in a little under a big one. By their sizes, as on level snow, not by how high each lies
+    just now: the snow growing under two at rest evens that out, and would leave them overlapping."""
+    reach = (a.r + b.r) * BALL_TOUCH
+    return math.sqrt(max(0.0, reach * reach - (a.r - b.r) ** 2))
 
 
 def _union(a: Rect, b: Rect) -> Rect:

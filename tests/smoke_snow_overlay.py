@@ -238,7 +238,7 @@ from guard_overlay import WDA_EXCLUDEFROMCAPTURE, get_display_affinity  # noqa: 
 
 check("...and hidden from capture", get_display_affinity(SH) == WDA_EXCLUDEFROMCAPTURE,
       str(get_display_affinity(SH)))
-img = strip.pixmap.toImage()
+img = strip.image
 painted = [(x, y) for x in range(0, img.width(), 7) for y in range(img.height())
            if img.pixelColor(x, y).alpha() >= 200 and strip.region.contains(QRect(x, y, 1, 1))]
 check("the pile has painted pixels to test", len(painted) > 50, str(len(painted)))
@@ -333,8 +333,9 @@ ov.set_state(active=True)
 
 print("\n--- a pile is rendered once per version, never per pass ---")
 renders = []
-_real_render = SO.render_cap
+_real_render, _real_update = SO.render_cap, SO.update_cap
 SO.render_cap = lambda c: (renders.append(c.hwnd), _real_render(c))[1]
+SO.update_cap = lambda i, c, s: (renders.append(c.hwnd), _real_update(i, c, s))[1]
 ov.set_state(active=True, growing=False)       # growth steps are renders of their own
 pump(1200)
 check("none at rest, over two stack passes", not renders, str(renders))
@@ -397,7 +398,7 @@ check("everything lands", landed)
 bound = (time.monotonic() - t_brush) * 1000.0 / SO.RENDER_GAP_MS + 2
 check("re-rendered at most every RENDER_GAP_MS while it flew",
       renders.count(FAKE) <= bound, f"{renders.count(FAKE)} renders, bound {bound:.0f}")
-SO.render_cap = _real_render
+SO.render_cap, SO.update_cap = _real_render, _real_update
 pump(100)
 check("then the animation stops", not ov.anim_timer.isActive())
 check("...and the layer lingers a moment", bool(ov.flights) and ov.linger_timer.isActive())
@@ -582,6 +583,7 @@ sn = nibapp.snow
 # No real window ever carries a pile here: one grown on the real desktop would emit 'appeared'
 # (and latch the toast) whenever the desktop happened to allow it.
 sn._stack_source = lambda: []
+sn._taskbar_source = list          # ...nor does the real taskbar
 nibapp.config["snow"] = "always"
 nibapp._update_snow()
 pump(300)
@@ -673,9 +675,9 @@ _b.snow_landed, _b.snow_nearby = _real_landed, _real_nearby
 
 
 class SnowStub:
-    """What _tick_snow asks of the overlay, recorded: the dent, the snowy check, the puff."""
+    """What _tick_snow asks of the overlay, recorded: where he stands, the snowy check, the puff."""
 
-    showing = True
+    showing, frozen, monitors = True, False, ()
 
     def __init__(self):
         self.calls = []
@@ -695,6 +697,9 @@ class SnowStub:
     def puff(self, x, y, half_width=0.0):
         self.calls.append(("puff", x, y, half_width))
 
+    def take_snowman(self):
+        return False
+
 
 stub, real_snow = SnowStub(), nibapp.snow
 nibapp.snow = stub
@@ -703,7 +708,7 @@ _b.perch_on((mleft + 300, mtop + 400, mleft + 900, mtop + 800))
 nibapp._perched_hwnd = PERCHED
 nibapp._tick_snow()
 bx, _by, bw, _bh = _b.rect
-check("perched: the dent goes under his feet on that window's pile",
+check("perched: his feet are noted on that window's pile",
       stub.calls == [("perch", PERCHED, (bx + bw * 0.3, bx + bw * 0.7))], str(stub.calls))
 check("...and half a pile is snowy enough to shiver about", _b._snowy_perch)
 stub.calls.clear()
@@ -718,7 +723,7 @@ _b._enter(M.State.IDLE)
 nibapp._perched_hwnd = 0
 stub.calls.clear()
 nibapp._tick_snow()
-check("off the window: no dent, nothing snowy",
+check("off the window: his feet on none, nothing snowy",
       stub.calls == [("perch", 0, None)] and not _b._snowy_perch, str(stub.calls))
 nibapp.snow = real_snow
 

@@ -606,8 +606,9 @@ Set `play_with_windows` to `false` to switch both off.
 ### Snow on your windows
 
 From 1 December to 6 January (by default: the [`snow`](SETTINGS.md) setting), snow piles up on the top
-edges of your windows. Nothing falls: a pile just grows, one small step every 30 seconds of
-showing, fast at first and slower as it fills, so a fresh window looks snowy within half a
+edges of your windows, and in a low drift along the top of a taskbar at the bottom of the screen. A
+pile just grows, one small step every few seconds of showing (flakes falling over the screen are a
+separate setting, `snow_flakes`, off by default, and add nothing to it): fast at first and slower as it fills, so a fresh window looks snowy within half a
 minute and does not keep changing for long. Measured on an 800 px window (`tests/snow_rate.py`,
 twelve windows' worth of seeds):
 
@@ -625,21 +626,45 @@ screen counts, so a pile hidden behind a fullscreen game, a snooze or a guard do
 afterwards. While you focus, he is paused or in ghost mode, and on battery, the piles stay but
 stop growing.
 
-Snow knocked off by a fast swipe, or flicked up, can land on him and nearby:
+The taskbar's drift is lower, about 12 px, and snow heaped on it settles back to that.
+
+A slow push rolls snow into a ball. On a full 700 px pile at 100 % scaling, pushed at 150-400 px a
+second:
+
+| The ball | after a push of |
+| --- | --- |
+| Forms, about 21 px across | **67-77 px** |
+| 31 px | **170 px** |
+| 42 px | **370 px** |
+| 51 px | **the whole pile** |
+
+It stops growing at 56 px. Let go at 300 px a second, it rolls on for about 65 px. A push moves
+snow, it makes none: what the ball gains, the pile loses, and the pile grows back.
+
+Snow knocked off by a fast swipe, flicked up, or pushed over the edge can land on him and nearby:
 
 | | How often (`tests/snow_rate.py`) |
 | --- | --- |
 | **Snow lands on him** | He jumps and wears the snowcap for a minute (never over a costume you picked). One jump per shower: lumps within 8 s of the jump are the same shower. A pile simply falling off a window you moved is not something done to him, and he ignores it |
 | **You brush snow off next to him** | Now and then he hops or dances in it and kicks up a puff of snow: **19-22 times an hour** with a swipe beside him every 20 s for an hour (180 swipes), through the shared 45 s moment budget and a 2-minute cooldown of his own |
-| **He stands on a snowy window** | His feet press a dent into the pile, which does not grow back until he leaves, and he shivers now and then: **about 10 times an hour** (9.8-10.8 over three 4-hour runs) |
+| **He stands on a snowy window** | The pile stays whole behind him, and he shivers now and then: **about 10 times an hour** (9.8-10.8 over three 4-hour runs) |
+
+And with rolled snow:
+
+| | When |
+| --- | --- |
+| **A ball rolls up against his feet** | It stops there. He jumps, plays football, and on the kick it goes back the way it came, about 125 px. Through the shared 45 s cooldown, so a second ball soon after just lies there. He walks past balls lying about without touching them |
+| **He stands on snow**, a window's or the taskbar's | Every 15-30 minutes of standing on it he taps his foot and a small ball (14 px) rolls off, if there is room and snow for one: **5 in two hours** left alone. One nobody touches starts to melt after 20 minutes and is gone 5 minutes later, so his own never fill a pile (it holds six); push it, or build on it, and it stays |
+| **You build a snowman** in play mode | He waves at it once he has a free moment within the next minute, and may say a line. It melts after an hour |
 
 None of it happens while he is asleep, paused, in your hand, focusing, hidden or you are away, and
-none of it draws a random number until snow has actually reached him, so `tests/fidget_rate.py`
+none of it draws a random number until there is snow on him, beside him or under his feet, so `tests/fidget_rate.py`
 and `tests/quirk_rate.py` give exactly the same output with the snow as without it.
 
 **Play in the snow**, on his [tool wheel](USING-HIM.md#play-in-the-snow), is the one time the snow
 takes your clicks, and only for about 30 seconds: press on a pile to scoop a snowball, drag it,
-and let go to throw it. Hit him with one and he startles, then has a game of football. A
+and let go to throw it. Hit him with one and he startles, then has a game of football. Press on a
+ball to roll it or pick it up, and set one gently on another to make a snowman. A
 right-click, the time running out, or anything that hides or freezes the snow (a snooze, a guard,
 focus, pause, ghost mode, a fullscreen app) ends it, and every click goes back to your windows.
 

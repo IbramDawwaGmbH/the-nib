@@ -117,7 +117,9 @@ ex = cap.extent()
 check("the extent holds the tallest pile and the longest icicle",
       ex[1] <= top - S.CAP_MAX_PX and ex[3] >= top + max(ic.max_len for ic in cap.icicles)
       and ex[0] <= cap.x0 and ex[2] >= cap.x1, str(ex))
-check("...and is the strip size the plan expects (about 90 px tall)", 60 <= ex[3] - ex[1] <= 100,
+check("...with room above and beside it for the largest ball, and little more",
+      ex[1] <= top - S.CAP_MAX_PX - S.BALL_MAX_PX * (1 - S.BALL_SINK / 2)
+      and ex[2] >= cap.rect[2] + S.TIP_PX + S.BALL_MAX_PX / 2 and ex[3] - ex[1] <= 150,
       str(ex[3] - ex[1]))
 twin = field(seed=99).add_cap(101, W, 0.0, fill=1.0)
 check("the same window gets the same cap whatever the field's rng",
@@ -194,13 +196,19 @@ f.grow(-86_400_000.0)                              # the clock jumped back a day
 f.grow(-86_400_000.0 + S.GROWTH_STEP_MS + 1.0)
 check("a clock that jumps back does not stall it", cap.mass > before)
 
-print("\n--- a slow pointer never touches it ---")
+print("\n--- a slow pointer never knocks any of it off ---")
 f = field()
 cap = f.add_cap(101, W, 0.0, fill=1.0)
 full = cap.mass
 f.step(0.0)
 swipe(f, 200, 1200, top - 5, speed=0.3, t0=10.0)
-check("a slow pass through the pile brushes nothing", cap.mass == full and not f.airborne)
+check("a slow pass along the pile brushes nothing: it pushes (smoke_snow_roll)",
+      cap.mass < full and not any(c.mode in ("brush", "flick") for c in f.chunks))
+f = field()
+cap = f.add_cap(101, W, 0.0, fill=1.0)
+f.step(0.0)
+swipe(f, 500, 800, top + 40, top - 60, speed=0.3, t0=10.0)
+check("a slow pass across it leaves it alone", cap.mass == full and not f.airborne)
 check("...and step() has nothing to report", not f.step(20_000.0))
 r = random.Random(5)
 t = 30_000.0
@@ -393,7 +401,8 @@ for every in (33.0, 50.0):
     f = field()
     cap = f.add_cap(101, W, 0.0, fill=1.0)
     swipe(f, 200, 1200, top - 5, speed=0.5, t0=100.0, every=every)
-    check(f"a slow pass sampled every {every:.0f} ms still brushes nothing", cap.mass == full)
+    check(f"a slow pass sampled every {every:.0f} ms still brushes nothing",
+          not any(c.mode in ("brush", "flick") for c in f.chunks))
 
 print("\n--- nothing stays up forever ---")
 f = SnowField(random.Random(4))

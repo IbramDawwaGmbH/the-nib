@@ -686,8 +686,10 @@ SEASON_ANTICS: dict[str, str] = {
 #: last jump are the same shower, and neither jump again nor restart the minute.
 SNOW_HIT_ANIM = STARTLE_ANIM
 #: What counts as snow landing on him (``snow.Landing.mode``): knocked off, flicked or thrown.
-#: Not a pile dropping off a window that moved or closed above him ("drop"), nor his own puff.
-SNOW_HIT_MODES = ("brush", "flick", "throw")
+#: Also what a slow push tips over the end of a pile onto him. Not a pile dropping off a window
+#: that moved or closed above him ("drop"), nor his own puff. A ball rolling into him along the
+#: ground is a landing too ("roll"), with an answer of its own: see snow_rolled_in.
+SNOW_HIT_MODES = ("brush", "flick", "throw", "push")
 SNOW_HIT_COSTUME = "snowcap"
 SNOW_HAT_MS = 60000.0
 SNOW_HIT_COOLDOWN_MS = 8000.0
@@ -718,6 +720,28 @@ SNOWY_PERCH_FULL = 0.25
 SNOW_SHIVER_ANIM = "shiver"
 SNOW_SHIVER_MS = (1800.0, 2600.0)
 SNOW_SHIVER_EVERY_MS = (240000.0, 480000.0)
+
+#: A rolled ball (plans/SNOW-ROLLING-PLAN.md, R4) reaching him: the jump, then football, and the
+#: real ball leaves on the football frame where his foot is at the ball in the art.
+SNOW_KICK_FRAME = 2
+
+#: Standing on snow - a window's pile or the taskbar's - he rolls a small ball a short way himself,
+#: every SNOW_PUSH_EVERY_MS (random between the two) of being on it, if he has a moment then. The
+#: tap of his foot is what sends it: two taps, whole cycles of the art.
+SNOW_PUSH_ANIM = "foot_tap"
+SNOW_PUSH_MS = 1240.0
+SNOW_PUSH_EVERY_MS = (900000.0, 1800000.0)
+
+#: A snowman you built in play mode: he waves at it. Asked for, not done at once: he is likely in
+#: the middle of something while you play, and it stands for an hour, so the wave may come up to
+#: SNOWMAN_WAVE_WINDOW_MS late.
+SNOWMAN_WAVE_ANIM = "wave"
+SNOWMAN_WAVE_MS = 1400.0
+SNOWMAN_WAVE_WINDOW_MS = 60000.0
+
+#: Played on a perch, these end straight back in PERCH (_tick_antic) rather than after an idle
+#: beat, during which a window that moved would leave him behind.
+SNOW_PERCH_ANIMS = frozenset({SNOW_SHIVER_ANIM, SNOWBALL_ANIM, SNOW_PUSH_ANIM, SNOWMAN_WAVE_ANIM})
 
 #: States whose animation the mood is allowed to slow down.
 _MOOD_PACED_STATES = (State.IDLE, State.ANTIC)
@@ -1003,6 +1027,11 @@ class Behavior:
         self._snow_puff_due = False       # drained by take_snow_puff
         self._snowy_perch = False
         self._shiver_due_ms: float | None = None   # drawn on the first snowy perch
+        self._snow_kick: tuple[int, int] | None = None   # (ball, way) for take_snow_kick
+        self._snowman_ms = 0.0            # a wave at a new snowman is owed for this long
+        self._on_snow = False
+        self._snow_push_due_ms: float | None = None      # drawn on the first snow underfoot
+        self._snow_push_ask = 0           # the way he would roll a ball, for take_snow_push
 
         self._walk_from = 0.0
         self._walk_target = 0.0
@@ -2126,6 +2155,91 @@ class Behavior:
         if snowy and self._shiver_due_ms is None:
             self._shiver_due_ms = random.uniform(*SNOW_SHIVER_EVERY_MS)
         self._snowy_perch = snowy
+
+    def _snow_moment_ok(self) -> bool:
+        """Whether a moment of rolling snow may start now: the shared moment cooldown, his antics
+        switched on, and somewhere the snow can reach him at all."""
+        return (self._reaction_cooldown_ms <= 0 and not self._snow_unreachable()
+                and bool(self._config.get("antics_enabled", True)))
+
+    def snow_rolled_in(self, ball: int, x: float) -> bool:
+        """A rolled ball, ``ball`` its id and ``x`` its middle, came to rest against him. The
+        jump, then football, and on the kick (:meth:`take_snow_kick`) it goes back the way it
+        came. Through the shared moment cooldown, so a second ball soon after just lies there -
+        as does his own coming back. Returns whether he reacted."""
+        if not self._snow_moment_ok() or not self._sheet.has_state(SNOWBALL_ANIM):
+            return False
+        moment = self._moment(SNOW_HIT_ANIM, STARTLE_MS, STARTLE_MS)
+        if moment is None:
+            return False
+        self._reaction_cooldown_ms = REACTION_COOLDOWN_MS
+        log.info("a snowball rolled into him")
+        self._begin_antic(*moment)
+        # After the call, which clears the queue.
+        self._antic_queue = [(SNOWBALL_ANIM, random.uniform(*SNOWBALL_MS))]
+        self._snow_kick = (int(ball), 1 if x >= self._x + self.sprite_w / 2.0 else -1)
+        return True
+
+    def take_snow_kick(self) -> tuple[int, int] | None:
+        """``(ball id, way)`` once, on the frame he kicks the ball that rolled into him (way: 1
+        right, -1 left). If anything cut in between - you picked him up, he was put away - there
+        is no kick, then or later."""
+        if self._snow_kick is None:
+            return None
+        if (self._state != State.ANTIC or self._antic not in (SNOW_HIT_ANIM, SNOWBALL_ANIM)
+                or self._snow_unreachable()):
+            self._snow_kick = None
+            return None
+        if self._antic != SNOWBALL_ANIM or self.animator.frame_index < SNOW_KICK_FRAME:
+            return None
+        kick, self._snow_kick = self._snow_kick, None
+        return kick
+
+    def snowman_built(self) -> None:
+        """You stood one ball on another (play mode). He waves at it when he next has a moment,
+        within ``SNOWMAN_WAVE_WINDOW_MS`` (``_maybe_snow_scene``)."""
+        self._snowman_ms = SNOWMAN_WAVE_WINDOW_MS
+
+    def set_on_snow(self, on: bool) -> None:
+        """Whether there is snow under his feet to roll a ball from, a window's or the taskbar's.
+        The app says so on every tick; the clock for it is drawn the first time it is true and
+        runs only while it is, so a mascot who never stands on snow draws nothing."""
+        on = bool(on)
+        if on and self._snow_push_due_ms is None:
+            self._snow_push_due_ms = random.uniform(*SNOW_PUSH_EVERY_MS)
+        self._on_snow = on
+
+    def take_snow_push(self) -> int:
+        """The way he would like to roll a ball right now (1 right, -1 left), once, or 0. The app
+        starts the ball and, only if there was room and snow for one, says so with
+        :meth:`snow_push_started`: he never taps his foot at nothing."""
+        way, self._snow_push_ask = self._snow_push_ask, 0
+        return way
+
+    def snow_push_started(self) -> None:
+        """The ball is rolling: the tap of his foot that sent it."""
+        if not self._sheet.has_state(SNOW_PUSH_ANIM):
+            return
+        self._reaction_cooldown_ms = REACTION_COOLDOWN_MS
+        log.info("rolling a snowball")
+        self._begin_antic(SNOW_PUSH_ANIM, SNOW_PUSH_MS)
+
+    def _maybe_snow_scene(self) -> bool:
+        """Standing about, on the ground or on a window: the wave owed to a new snowman, or the
+        wish to roll a ball. Neither interrupts anything he is doing. Draws nothing unless he is
+        on snow. True if he started something."""
+        if self._snowman_ms > 0 and self._snow_moment_ok():
+            self._snowman_ms = 0.0
+            if self._sheet.has_state(SNOWMAN_WAVE_ANIM):
+                self._reaction_cooldown_ms = REACTION_COOLDOWN_MS
+                log.info("waving at the snowman")
+                self._begin_antic(SNOWMAN_WAVE_ANIM, SNOWMAN_WAVE_MS)
+                self._event("snowman")
+                return True
+        if self._on_snow and self._snow_push_due_ms == 0.0 and self._snow_moment_ok():
+            self._snow_push_due_ms = random.uniform(*SNOW_PUSH_EVERY_MS)
+            self._snow_push_ask = 1 if self._facing == "right" else -1
+        return False
 
     def _snow_play_moment(self) -> tuple[str, float, str] | None:
         """The answer to an open ask to play (``snow_nearby``), spent whatever it is. Draws
@@ -4022,10 +4136,13 @@ class Behavior:
             "_snow_play_ms",
             "_snow_play_cooldown_ms",
             "_snow_burst_ms",
+            "_snowman_ms",
         ):
             remaining = getattr(self, attr)
             if remaining > 0:
                 setattr(self, attr, max(0.0, remaining - dt_ms))
+        if self._on_snow and self._snow_push_due_ms:
+            self._snow_push_due_ms = max(0.0, self._snow_push_due_ms - dt_ms)
 
         # Ahead of every state handler, because it has to beat _maybe_wave - which fires at 120px
         # and would otherwise consume every pointer that came to rest on him. Only from the states
@@ -4389,6 +4506,8 @@ class Behavior:
         # Holding still for his line - see start_talking. The clock waits; it is not re-rolled.
         if self._talk_ms > 0:
             return
+        if self._maybe_snow_scene():
+            return
         self._idle_timer_ms -= dt_ms
         if self._idle_timer_ms <= 0:
             self._choose_next_action(cursor)
@@ -4402,7 +4521,8 @@ class Behavior:
         """
         self._advance(dt_ms)
         self._tick_blink(dt_ms)
-        self._maybe_shiver_on_snow(dt_ms)
+        if not self._maybe_snow_scene():
+            self._maybe_shiver_on_snow(dt_ms)
 
     def _maybe_shiver_on_snow(self, dt_ms: float) -> None:
         """Standing on a snowy window (``set_snowy_perch``), a shiver now and then
@@ -4454,7 +4574,7 @@ class Behavior:
             self._begin_antic(name, ms)
             self._antic_queue = rest
             return
-        if ended == SNOW_SHIVER_ANIM and self._perch_rect is not None:
+        if ended in SNOW_PERCH_ANIMS and self._perch_rect is not None:
             # Straight back onto the window, as _choose_next_action would - but now, not after an
             # idle beat during which update_perch (PERCH only) would leave him behind a moving one.
             self._enter(State.PERCH)

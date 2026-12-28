@@ -26,7 +26,8 @@
 
 Snow piles up on the top edges of your windows, overhangs their corners and grows icicles. It looks
 realistic: soft, shaded, anti-aliased snow (owner's decision). Nothing falls over the desktop: the
-caps simply grow, slowly, with no visible flakes. A fast sideways swipe of the pointer through a pile
+caps simply grow, slowly, with no visible flakes. (Changed 2026-12-23: falling flakes are now an
+optional setting, off by default; see `SNOW-ROLLING-PLAN.md`, R5.) A fast sideways swipe of the pointer through a pile
 knocks it off; an upward flick through a pile throws it into the air, and it comes back down. Nib notices snow that lands on him and plays in it. A time-boxed "Play in
 the snow" mode on his tool wheel lets you scoop and throw snowballs, including at him.
 
@@ -78,7 +79,7 @@ README / CONTRIBUTING suite count updated, CHANGELOG `## [Unreleased]` bullets. 
 | Dates | 1 December - 6 January (St Nicholas to Epiphany, matching the costume calendar) |
 | Southern hemisphere | `"christmas"` mode goes by the date everywhere; `"winter"` mode follows `SEASON_WINTER` and `southern_seasons` |
 | Look | Realistic (owner): soft, shaded, anti-aliased, alpha gradients, drawn from pre-rendered pixmaps |
-| Falling snow | None (owner): no snowfall or flurries over the desktop; caps grow slowly with no visible flakes. Only brushed or thrown snow is ever in the air |
+| Falling snow | None (owner): no snowfall or flurries over the desktop; caps grow slowly with no visible flakes. Only brushed or thrown snow is ever in the air. Changed 2026-12-23: optional flakes, `snow_flakes`, off by default (`SNOW-ROLLING-PLAN.md`, R5) |
 | Screen shares / screenshots | Hidden from capture (`WDA_EXCLUDEFROMCAPTURE`, as the guard does) |
 | Night-sky tint | Not in this plan: it recolours the user's work |
 | Accidental brushing | Any deliberate-speed pass knocks snow off (above ~0.8 px/ms sideways); a slow pointer heading for a button never does |
@@ -503,6 +504,8 @@ hands them in as plain calls, and carries the dent and the puff back out.
   Measured: brushing beside him every 20 s for an hour gives 19-22 moments (3 seeds; hops and
   dances about even). While he is perched an ask simply lapses: a perch never reaches
   `_pick_moment`.
+- **Changed 2026-12-23 (owner):** the dent described next is gone. It showed as a weird empty
+  gap between his legs and stayed behind when he left. The snow now stays whole behind him.
 - **Perched**: `SnowField.set_dent(hwnd, span)` presses the columns under his feet (the middle
   40 % of his sprite) to `DENT_PX` (4 px) and pushes the snow into a 3-column rim either side
   (overflow booked `vanished`); growth does not refill it while he stands there and does after.

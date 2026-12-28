@@ -57,8 +57,12 @@ SUITES = [
     ("smoke_snow", "the snow model: caps grow and stop, brush and flick, landing, the budget"),
     ("smoke_snow_stack", "the snow and the window stack: piles moved, cut, dropped, clipped"),
     ("smoke_snow_overlay", "the snow on screen: never a click, below Nib, idle timers, hiding"),
-    ("smoke_snow_nib", "Nib and the snow: hit by it, playing in it, the dent, the shiver"),
+    ("smoke_snow_nib", "Nib and the snow: hit by it, playing in it, standing on it, the shiver"),
     ("smoke_snow_play", "play in the snow: the snowball, hitting Nib, every way out of it"),
+    ("smoke_snow_roll", "rolling snow: crossing never pushes, balls grow, collide, tip, land"),
+    ("smoke_snow_roll_overlay", "balls on screen: at rest no timer, never a click, clipped, play"),
+    ("smoke_snow_nib_roll", "Nib and rolling snow: the kick, his own ball, the snowman, the flakes"),
+    ("smoke_snow_ground", "snow on the taskbar, balls and Nib, his own ball, snowmen by hand"),
     ("smoke_update", "update and restart: git fast-forward, release zip, the helper, the wait"),
     ("shadow_mask", "the contact shadow's real input region, read back from GetWindowRgn"),
 ]

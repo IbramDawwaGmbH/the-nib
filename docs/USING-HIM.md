@@ -33,6 +33,7 @@ The launcher half: asking things, dropping things, and getting him out of the wa
 | **Rest your pointer on him** | He leans into it — see [Petting him](BEHAVIOUR.md#petting-him) |
 | **Scroll the wheel over him** | He spins. No reason at all |
 | **Swipe fast through the snow on a window** | Knocks it off (in December; see [Christmas snow](#christmas-snow)) |
+| **Push slowly along the snow** | Rolls it up into a ball that grows as you push it, no button needed |
 | **Drag him** | Pick him up; he scowls and squirms, then tumbles back down to the taskbar |
 | **Drop him on a window** | He stands on it and rides along as you move or resize it — grab him again to end it |
 | **Flick him** | He flies, bounces off the ends of the strip, and rolls to a stop |
@@ -260,7 +261,7 @@ The ring, in order:
 | **Him** | Do something · Give him a treat · Surprise costume · Wardrobe… · Hide for 10 minutes · Guard the screen · Wander on/off · Pause/Resume · Ghost mode |
 | **App** | Switch Chat/Cowork · Settings · Show tips · Send him home · Update and restart |
 
-While there is snow on your windows, **Play in the snow** joins the Him group; see
+While there is snow, **Play in the snow** joins the Him group; see
 [Play in the snow](#play-in-the-snow).
 
 It always opens at the start, with every tool from the first group on the arc. That's deliberate:
@@ -749,8 +750,9 @@ before the fog re-asserts itself, and turn on Do Not Disturb if notifications ma
 ### Christmas snow
 
 From 1 December to 6 January, snow piles up on the top edges of your windows: soft, rounded piles
-that curl over the corners and, after a while, grow icicles. Nothing falls across your screen. A
-pile simply grows, quickly at first and then more slowly: a new window looks snowy within half a
+that curl over the corners and, after a while, grow icicles. A low drift lies along the top of the
+taskbar too, so there is snow even when every window is maximised. Nothing falls across your screen
+unless you [turn the flakes on](#falling-flakes). A pile simply grows, quickly at first and then more slowly: a new window looks snowy within half a
 minute and its pile is full after about 3 minutes (the measured rates are in
 [What he does](BEHAVIOUR.md#snow-on-your-windows)). The first time it snows he says so, once, and
 how to turn it off.
@@ -768,37 +770,70 @@ It needs `world_enabled` too, like everything else that follows the calendar.
 
 **Brush it off.** Swipe the pointer fast sideways through a pile and the snow is knocked off and
 falls. Flick upward through one and it is thrown into the air and comes back down, onto another
-pile, the taskbar or him. Moving the pointer over a window at an ordinary speed does nothing, and
-the snow never takes a click: the title bar under a pile works exactly as if it were not there.
+pile, the taskbar or him. On the taskbar's snow only a flat sideways swipe counts, because the
+pointer goes down there and back all day.
+
+**Push it.** Move the pointer slowly sideways through a pile, no button needed, and it ploughs: the
+snow heaps up ahead of it and soon rolls up into a ball. Keep pushing and the ball rolls along,
+taking in the snow in its way, up to about 56 px across on a 100 % display. Let go of it and it
+rolls on a little and lies there, ready to be pushed again; up to six can lie on one pile, and they
+push each other. Push one over the end of a window and it tips off and falls: onto a pile below,
+where it stays a ball if there is room, or to bits. On the taskbar the sides of the screen stop it.
+
+A push starts only after about 24 px of nearly level travel inside the snow (half that on a ball),
+so crossing a pile on the way to a tab or the close button leaves it alone. The snow never takes a
+click: the title bar under a pile works exactly as if it were not there.
 
 **He notices it.** Snow that lands on him makes him jump, and he wears a snowcap for a minute
 after (never over a costume you picked). Brush snow off a window next to him and now and then he
-hops or dances in it and kicks a puff of it up. Drop him on a snowy window and his feet press a
-dent into the pile, and he shivers now and then. None of it while he is asleep, paused, in your
-hand or focusing.
+hops or dances in it and kicks a puff of it up. Drop him on a snowy window and he stands in
+front of the pile, and shivers now and then. Roll a ball into his feet and he jumps, has a go at
+football and kicks it back the way it came. Two or three times an hour, if he is standing on snow,
+he rolls a small ball of his own; it melts after about 20 minutes unless you push it or build on
+it. None of it while he is asleep, paused, in your hand or focusing.
 
 **It keeps out of the way.** The snow sits under him, his bubble and his wheel, and stays out of
 screenshots and screen shares. It goes away while he is snoozed, while the screen guard is up and
 behind a fullscreen app. During a focus session, while he is paused and in ghost mode it stays
-where it is but stops growing and cannot be brushed; on battery it stops growing too. A window
-you move, maximise or close drops its pile, and a window in front hides the piles behind
-it.
+where it is but stops growing and cannot be brushed or pushed; on battery it stops growing too. A
+window you move, maximise or close drops its pile, balls and all, and a window in front hides the
+piles behind it. The taskbar's snow needs a taskbar along the bottom of the screen, and slides away
+with one that hides itself.
 
 **Turning it off.** **Snow: off for today** in the tray menu (there only while it is snowing)
 clears it until midnight or until he restarts, whichever comes first. For good, set `snow` to
 `"off"` in Settings → World.
 
+#### Falling flakes
+
+Small flakes can drift down over the whole screen while there is snow. They are off until you set
+`snow_flakes` on the World tab to `"light"` (about 35 on a 1920x1080 monitor) or `"full"` (about
+100), because they are not free: Windows itself works for them the whole time they fall, about
+12-14 % of one processor core on `"light"` and 27 % on `"full"`, measured on two 143 Hz monitors.
+They never take a click and stay out of screenshots. They stop on battery, over a fullscreen app on
+that monitor, and while you focus, guard, snooze or pause him or he is in ghost mode. They only
+fall: they add nothing to the piles.
+
 #### Play in the snow
 
-**Play in the snow** on his tool wheel (there only while there is snow on your windows) gives you
-about 30 seconds of snowball fights. Press on a pile to scoop a snowball out of it, drag, and let
-go to throw it: it flies as fast as you were moving when you let go, and a pointer that had
-stopped just drops it. Throw one at him and he startles, then has a game of football.
+**Play in the snow** on his tool wheel (there only while there is snow) gives you about 30 seconds
+of snowball fights. Press on a pile to scoop a snowball out of it, drag, and let go to throw it: it
+flies as fast as you were moving when you let go, and a pointer that had stopped just drops it.
+Throw one at him and he startles, then has a game of football.
+
+The pointer is an open hand here, and a closed one while it pushes or holds snow. Moving slowly
+through a pile pushes it, as outside play mode. Press on a ball lying there to roll it either way,
+or lift your hand to pick it up.
+
+**Build a snowman.** Set a ball down gently on top of another that is no smaller, and the two
+become a snowman, with a face, a scarf and twigs. Nib waves at it when he next has a moment. It
+stands for an hour, shrinking over the last five minutes; a snowball, a swipe, or anything that
+rolls the ball it stands on knocks its head off.
 
 For those 30 seconds your clicks go to the snow, not to your windows. A right-click ends it at
-once, and so does **Stop playing in the snow** on his wheel; otherwise it ends by itself, and so does anything that hides or freezes the snow (a snooze,
-the guard, focus, pause, ghost mode, a fullscreen app). When it ends every click goes back to your
-windows straight away.
+once, and so does **Stop playing in the snow** on his wheel, or anything that hides or freezes the
+snow (a snooze, the guard, focus, pause, ghost mode, a fullscreen app); otherwise it ends by
+itself. When it ends every click goes back to your windows straight away.
 
 ### Update and restart
 
@@ -945,7 +980,7 @@ copy of it.
 - **Reset position** — send him back to his home spot
 - **Measure** — drag anywhere on screen for a px/in/cm reading; see [The pixel ruler](#the-pixel-ruler)
 - **Guard the screen** — fog over every monitor until you unlock; see [The screen guard](#the-screen-guard)
-- **Snow: off for today** — only there while it is snowing on your windows; clears the snow until
+- **Snow: off for today** — only there while it is snowing; clears the snow until
   midnight or until he restarts. See [Christmas snow](#christmas-snow)
 - **Mute / Unmute microphone** — reflects the live state, and is hidden entirely if you have no
   microphone; see [Your mic and camera](#your-mic-and-camera)

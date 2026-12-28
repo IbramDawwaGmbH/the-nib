@@ -64,6 +64,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "guard_look": cfg_module._VALID_GUARD_LOOKS,
     "chatter_level": cfg_module._VALID_CHATTER,
     "snow": cfg_module._VALID_SNOW,
+    "snow_flakes": cfg_module._VALID_SNOW_FLAKES,
     "log_level": ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
 }
 
@@ -107,7 +108,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("World", (
         "world_enabled", "workday_end", "seasonal_enabled", "southern_seasons",
         "cpu_reaction_enabled", "cpu_busy_percent", "persona_costumes", "daily_costumes",
-        "snow", "play_with_windows",
+        "snow", "snow_flakes", "play_with_windows",
     )),
     ("Personality", (
         "name", "personality", "annoyance_threshold", "annoyance_window_s", "annoyance_decay_s",
@@ -147,6 +148,8 @@ HELP: dict[str, str] = {
     "daily_costumes": "A costume for every date of the year, the same one each year. Yours wins.",
     "snow": "Snow on your windows' top edges. christmas: 1 Dec - 6 Jan. winter follows the "
             "season. Swipe a pile to knock it off.",
+    "snow_flakes": "Flakes falling over the screen while there is snow. Windows spends about a "
+                   "tenth of a core or more on them. Never on battery.",
     "away_after_s": "Idle seconds before he sits down to wait. 0 disables the greeting too.",
     "focus_duration_min": "How long a session runs, started from the tray. Read once when you "
                           "start it - changing this mid-session only affects the next one.",

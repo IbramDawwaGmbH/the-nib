@@ -85,6 +85,8 @@ import devices  # noqa: E402
 from ruler import RulerOverlay  # noqa: E402
 from tool_wheel import ToolWheel, WheelItem  # noqa: E402
 from settings import SettingsWindow  # noqa: E402
+import snow_flakes  # noqa: E402
+from snow import ground_key  # noqa: E402
 from snow_overlay import SnowOverlay  # noqa: E402
 from speech_bubble import SpeechBubble  # noqa: E402
 from sound import Sounds  # noqa: E402
@@ -415,6 +417,10 @@ class NibApp:
         #: The snow showed and its one-time toast is still owed - waiting for a moment when a
         #: toast may go up (not mid-tour, not over another toast, not while he is away).
         self._snow_hint_due = False
+        #: The falling flakes (snow_flakes.py): one layer per monitor, keyed by everything that
+        #: means a new one - its rectangle, its scale, the level. Empty unless they are falling.
+        self._flakes: dict[tuple, snow_flakes.FlakeLayer] = {}
+        self._flakes_front = 0
         #: Set by _on_quit: nothing may put the snow back up between it and the loop ending.
         self._quitting = False
 
@@ -1809,8 +1815,11 @@ class NibApp:
         The first category that gets a line wins, so at most one line per event.
         """
         state = self.world.state
-        for category in lines_for(kind, data, hour=state.hour,
-                                  usual_hour=self.memory.usual_hour()):
+        categories = lines_for(kind, data, hour=state.hour, usual_hour=self.memory.usual_hour())
+        if kind == "snowman":
+            # A snowman you built him gets one of the lines he has for good company.
+            categories = ["fond"]
+        for category in categories:
             if self._say(category, **{k: v for k, v in data.items()
                                       if isinstance(v, (int, float, str))}):
                 return
@@ -1977,12 +1986,48 @@ class NibApp:
         self.snow.set_state(active=active, hidden=self._snoozed or self._guard_busy(),
                             frozen=frozen, growing=not battery, on_battery=battery)
         self.tray.set_snow_available(active)
+        self._update_flakes()
         if self._snow_hint_due:
             self._give_snow_hint()
 
+    def _update_flakes(self) -> None:
+        """Falling flakes over each monitor, on the same poll as the snow they go with.
+
+        Only while the snow is out and nothing says "keep out of my way": the same hidden and
+        frozen as the piles, and not on battery at all, because Windows works for them the whole
+        time they fall. A fullscreen app stops them on its own monitor only. A layer not wanted is
+        closed rather than kept hidden; that is what gives its graphics memory back."""
+        level = str(self.config["snow_flakes"])
+        snow = self.snow
+        wanted = {}
+        # available() last: its first call takes a tenth of a second.
+        if (level != "off" and not self._quitting and snow.showing and not snow.frozen
+                and not snow.on_battery and snow_flakes.available()):
+            for idx, monitor in enumerate(snow.monitors):
+                if idx in snow.fullscreen or (monitor.info is not None
+                                              and win.is_fullscreen_on_monitor(monitor.info)):
+                    continue
+                wanted[(monitor.rect, monitor.scale, level)] = monitor
+        for key in [key for key in self._flakes if key not in wanted]:
+            self._flakes.pop(key).close()
+        if not wanted:
+            return
+        front = win.foreground_glance()[0]
+        risen = bool(front) and front != self._flakes_front
+        self._flakes_front = front or self._flakes_front
+        for key in wanted:
+            layer = self._flakes.get(key)
+            if layer is None:
+                layer = self._flakes[key] = snow_flakes.FlakeLayer(*key)
+                layer.show()
+                continue
+            layer.check()           # the graphics driver may have restarted under it
+            if risen:
+                layer.raise_()      # the window just clicked to the front went over it
+
     def _tick_snow(self) -> None:
         """What the snow does to him, every tick (plan 1.5): snow landing on him, snow brushed or
-        thrown near him, the dent he makes standing on a pile and whether it is snowy enough to
+        thrown near him, where he stands on a pile and whether it is snowy enough to
         shiver about, and the puff he kicks up when he plays. Behavior decides; this only carries
         the news both ways. The queues are drained whether or not he can react, so nothing from
         a minute ago is reacted to later."""
@@ -1995,6 +2040,13 @@ class NibApp:
         if hits:
             # A snowball (play mode) among them: he plays football after the jump.
             self.behavior.snow_landed(snowball=any(hit.kind == "ball" for hit in hits))
+        for landing in landed:
+            if landing.where == "nib" and landing.kind == "ball" and landing.mode == "roll":
+                if self.behavior.snow_rolled_in(landing.ball, landing.x):
+                    break
+        kick = self.behavior.take_snow_kick()
+        if kick is not None:
+            self.snow.kick(*kick)
         for gesture in gestures:
             self.behavior.snow_nearby(gesture.x, gesture.y)
         if self.behavior.take_snow_puff():
@@ -2009,6 +2061,39 @@ class NibApp:
         else:
             self.snow.set_perch(0, None)
             self.behavior.set_snowy_perch(False)
+        self._tick_rolling_snow()
+
+    def _tick_rolling_snow(self) -> None:
+        """The rest of what he does with rolled snow: the wave at a snowman you just built, and
+        the small ball he rolls himself now and then while there is snow under his feet."""
+        if self.snow.take_snowman():
+            self.behavior.snowman_built()
+        pile = self._pile_underfoot()
+        self.behavior.set_on_snow(pile != 0)
+        way = self.behavior.take_snow_push()
+        if way and pile:
+            x, _y, w, _h = self.behavior.rect
+            # The way he faces, or the other if there is no room for a ball that way.
+            if any(self.snow.nib_push(pile, x + w / 2.0, d) for d in (way, -way)):
+                self.behavior.snow_push_started()
+
+    def _pile_underfoot(self) -> int:
+        """The key of the pile he stands on if it holds enough snow to roll a ball from
+        (``SNOWY_PERCH_FULL``), or 0: a window's handle, or the taskbar's ``ground_key``."""
+        snow = self.snow
+        if not snow.showing or snow.frozen:
+            return 0
+        if self.behavior.perched:
+            key = self._perched_hwnd
+        elif self.behavior.airborne:
+            return 0
+        else:
+            x, _y, w, _h = self.behavior.rect
+            middle, feet = x + w / 2.0, self.behavior.feet_y - 1
+            key = next((ground_key(idx) for idx, monitor in enumerate(snow.monitors)
+                        if monitor.rect[0] <= middle < monitor.rect[2]
+                        and monitor.rect[1] <= feet < monitor.rect[3]), 0)
+        return key if key and snow.fullness(key) >= SNOWY_PERCH_FULL else 0
 
     @staticmethod
     def _on_battery() -> bool:
@@ -2349,7 +2434,7 @@ class NibApp:
         if keys & {"snow", "world_enabled"}:
             # Choosing the snow again in Settings outranks "off for today" picked earlier.
             self._snow_off_day = ""
-        if keys & {"snow", "world_enabled", "southern_seasons", "ghost_mode"}:
+        if keys & {"snow", "snow_flakes", "world_enabled", "southern_seasons", "ghost_mode"}:
             self._update_snow()
         self._refresh_tray()
 
@@ -2520,6 +2605,9 @@ class NibApp:
         # Before the snow goes: a timer still due before the event loop ends (the 700 ms
         # geometry poll) must not bring it back up after it is taken down.
         self._quitting = True
+        for layer in self._flakes.values():
+            layer.close()
+        self._flakes.clear()
         self.snow.shutdown()
         self.bubble.close_silently()
         self._hide_speech()

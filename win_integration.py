@@ -15,6 +15,7 @@ import ctypes
 import logging
 import os
 import sys
+import time
 import winreg
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -144,6 +145,9 @@ _user32.GetCursorPos.argtypes = [ctypes.POINTER(_POINT)]
 _user32.GetCursorPos.restype = wintypes.BOOL
 _user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 _user32.FindWindowW.restype = wintypes.HWND
+_user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR,
+                                  wintypes.LPCWSTR]
+_user32.FindWindowExW.restype = wintypes.HWND
 
 
 # --- data ---------------------------------------------------------------------------
@@ -374,6 +378,45 @@ def get_taskbar_info() -> TaskbarInfo | None:
                 elif edge == "right":
                     visible = live[0] < m_r - sliver
     return TaskbarInfo(rect=rect, edge=edge, auto_hide=auto_hide, visible=visible)
+
+
+#: The taskbars' windows and when they were looked up. Finding a window by its class walks every
+#: window there is; asking a known one for its rectangle does not.
+_taskbar_handles: tuple[float, list[int]] = (-1e9, [])
+TASKBAR_LOOKUP_S = 5.0
+
+
+def list_taskbars() -> list[tuple[tuple[int, int, int, int], bool]]:
+    """Every taskbar there is, the secondary monitors' included: ``(rect, shown)`` each.
+
+    :func:`get_taskbar_info` knows only the primary one, and asks the shell for it (0.3 ms); this
+    reads the live window rectangles (a few us), so the snow can glance at it twice a second. An
+    auto-hiding bar that has slid away keeps its size here, with its top at the edge of the screen,
+    which is how :func:`snow_overlay.taskbar_ground` tells. ``shown`` is only whether the window is
+    visible at all. The windows themselves are looked up every ``TASKBAR_LOOKUP_S``, and at once
+    when one has gone (Explorer restarted).
+    """
+    global _taskbar_handles
+    try:
+        for fresh in (False, True):
+            if fresh or time.monotonic() - _taskbar_handles[0] > TASKBAR_LOOKUP_S:
+                handles = []
+                for name in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+                    hwnd = 0
+                    for _ in range(16):          # bounded: never more than a bar per monitor
+                        hwnd = int(_user32.FindWindowExW(None, hwnd or None, name, None) or 0)
+                        if not hwnd:
+                            break
+                        handles.append(hwnd)
+                _taskbar_handles = (time.monotonic(), handles)
+            found = [(_window_rect(hwnd), bool(_user32.IsWindowVisible(wintypes.HWND(hwnd))))
+                     for hwnd in _taskbar_handles[1]]
+            if all(rect is not None for rect, _shown in found):
+                return found
+        return [bar for bar in found if bar[0] is not None]
+    except Exception:
+        log.debug("taskbar enumeration failed", exc_info=True)
+        return []
 
 
 def get_walk_strip(mon: MonitorInfo, tb: TaskbarInfo | None) -> tuple[int, int, int]:
@@ -746,6 +789,52 @@ def foreground_glance() -> tuple[int, tuple[int, int, int, int] | None]:
     except Exception:
         return 0, None
     return hwnd, (_window_rect(hwnd) if hwnd else None)
+
+
+_WINEVENTPROC = ctypes.WINFUNCTYPE(
+    None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, ctypes.c_long, ctypes.c_long,
+    wintypes.DWORD, wintypes.DWORD)
+_user32.SetWinEventHook.argtypes = [wintypes.UINT, wintypes.UINT, wintypes.HMODULE, _WINEVENTPROC,
+                                    wintypes.DWORD, wintypes.DWORD, wintypes.UINT]
+_user32.SetWinEventHook.restype = wintypes.HANDLE
+_user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+_user32.UnhookWinEvent.restype = wintypes.BOOL
+_EVENT_SYSTEM_FOREGROUND = 0x0003
+_WINEVENT_OUTOFCONTEXT = 0x0000
+_WINEVENT_SKIPOWNPROCESS = 0x0002
+
+
+def watch_foreground(callback):
+    """Call ``callback()`` whenever another program's window comes to the front. Returns a function
+    that stops it, or ``None`` if Windows refused.
+
+    The same thing :func:`foreground_glance` looks for, told instead of asked: nothing runs until
+    it happens, where a glance often enough to be prompt would be a timer running all day. Nothing
+    about the window is passed on. The call arrives through this thread's message loop (nothing of
+    ours is loaded into any other program), in the middle of whatever Qt was dispatching, so the
+    callback should only note it.
+    """
+    def _proc(_hook, _event, _hwnd, _object, _child, _thread, _time):
+        try:
+            callback()
+        except Exception:
+            log.debug("foreground watcher failed", exc_info=True)
+
+    proc = _WINEVENTPROC(_proc)          # kept alive by _stop below
+    try:
+        hook = _user32.SetWinEventHook(_EVENT_SYSTEM_FOREGROUND, _EVENT_SYSTEM_FOREGROUND, None,
+                                       proc, 0, 0,
+                                       _WINEVENT_OUTOFCONTEXT | _WINEVENT_SKIPOWNPROCESS)
+    except Exception:
+        log.debug("SetWinEventHook failed", exc_info=True)
+        return None
+    if not hook:
+        return None
+
+    def _stop(keep=proc) -> None:
+        _user32.UnhookWinEvent(hook)
+
+    return _stop
 
 
 class _SYSTEM_POWER_STATUS(ctypes.Structure):  # noqa: N801 - the Win32 name

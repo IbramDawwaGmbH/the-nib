@@ -80,6 +80,7 @@ def fresh_config(tag, **overrides):
     cfg = Config(path)
     cfg["last_seen_date"] = "2026-07-31"
     cfg["intro_seen"] = True          # not under test unless a case asks for it
+    cfg["snow_hint_seen"] = True      # in December the taskbar has snow, and he would say so
     for k, v in overrides.items():
         cfg[k] = v
     return cfg
